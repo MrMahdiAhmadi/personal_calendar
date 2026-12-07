@@ -118,35 +118,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Note: Background auto-sync on focus/visibilitychange intentionally removed to prevent unexpected overwrites or race conditions.
 
-  // 6. Mobile Tools Toolbar Toggle
-  const mobileToolsToggleBtn = document.getElementById('mobileToolsToggleBtn');
-  const headerActionsToolbar = document.getElementById('headerActionsToolbar');
-  if (mobileToolsToggleBtn && headerActionsToolbar) {
-    mobileToolsToggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isHidden = headerActionsToolbar.classList.contains('hidden');
-      if (isHidden) {
-        headerActionsToolbar.classList.remove('hidden');
-        headerActionsToolbar.classList.add('flex');
-        mobileToolsToggleBtn.classList.add('bg-indigo-100', 'dark:bg-indigo-950', 'text-indigo-600', 'dark:text-indigo-400');
-      } else {
-        headerActionsToolbar.classList.add('hidden');
-        headerActionsToolbar.classList.remove('flex');
-        headerActionsToolbar.classList.remove('bg-indigo-100', 'dark:bg-indigo-950', 'text-indigo-600', 'dark:text-indigo-400');
-      }
-    });
-
-    // Close mobile toolbar if clicking outside on mobile
-    document.addEventListener('click', (e) => {
-      if (window.innerWidth < 768 && !headerActionsToolbar.contains(e.target) && e.target !== mobileToolsToggleBtn) {
-        headerActionsToolbar.classList.add('hidden');
-        headerActionsToolbar.classList.remove('flex');
-        mobileToolsToggleBtn.classList.remove('bg-indigo-100', 'dark:bg-indigo-950', 'text-indigo-600', 'dark:text-indigo-400');
-      }
-    });
-  }
-
-  // 6a. Keyboard Shortcuts Modal Listeners
+  // 6. Keyboard Shortcuts Modal Listeners
   const shortcutsBtn = document.getElementById('shortcutsBtn');
   if (shortcutsBtn) shortcutsBtn.addEventListener('click', openShortcutsModal);
 
@@ -245,20 +217,13 @@ window.addEventListener('DOMContentLoaded', () => {
   const saveSupabaseBtn = document.getElementById('saveSupabaseBtn');
   if (saveSupabaseBtn) saveSupabaseBtn.addEventListener('click', saveSupabaseSettings);
   document.getElementById('sbUseCloud')?.addEventListener('click', useCloudCalendar);
-  document.getElementById('quickTodayTaskBtn')?.addEventListener('click', () => {
-    const weekKey = getWeekKey();
-    const time = getCurrentTime();
-    const active = getActiveCalendarBlock(time, weekKey);
-    const target = active?.meta.type === 'work' ? active : null;
-    const schedule = getWeekSchedule(weekKey);
-    const upcoming = schedule.find(block => block.type === 'work' &&
-      blockScheduleStart(block, schedule) >= time.totalMinutesOfDay && blockScheduleStart(block, schedule) < 1440);
-    const meta = target?.meta || upcoming;
-    if (!meta) return showToast(I18N.t('today_no_work'));
-    openEditModal(target?.weekKey || weekKey, target?.dayId || time.todayDayId, meta.blockIndex);
-    setTimeout(() => document.getElementById('modalQuickNewTaskInput')?.focus(), 30);
-    showToast(I18N.t('today_task_focus'));
+  document.getElementById('quickTodayTaskBtn').addEventListener('click', () => openQuickTask());
+  document.getElementById('quickTaskForm').addEventListener('submit', submitQuickTask);
+  document.getElementById('quickTaskCancel').addEventListener('click', closeQuickTask);
+  document.getElementById('quickTaskModal').addEventListener('click', event => {
+    if (event.target.id === 'quickTaskModal') closeQuickTask();
   });
+  document.getElementById('tasksHubSearch').addEventListener('input', renderTasksHubList);
 
   const uploadToSupabaseBtn = document.getElementById('uploadToSupabaseBtn');
   if (uploadToSupabaseBtn) uploadToSupabaseBtn.addEventListener('click', uploadLocalDataToSupabase);
@@ -282,7 +247,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const tasksHubNewTaskTitle = document.getElementById('tasksHubNewTaskTitle');
   if (tasksHubNewTaskTitle) {
     tasksHubNewTaskTitle.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         addSharedTaskFromHub();
       }
@@ -322,7 +287,7 @@ window.addEventListener('DOMContentLoaded', () => {
       syncViewButtonsUI();
       renderDayTabs();
       renderCurrentView();
-      scrollToCurrentBlock();
+      window.scrollTo({ top: 0 });
     });
   }
 
@@ -351,7 +316,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // 9. Quick task addition in Block Modal
   document.getElementById('modalQuickAddTaskBtn').addEventListener('click', addQuickTaskFromBlock);
   document.getElementById('modalQuickNewTaskInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       addQuickTaskFromBlock();
     }
@@ -370,32 +335,31 @@ window.addEventListener('DOMContentLoaded', () => {
     showToast(hideBreaks ? I18N.t('toast_block_reset') : I18N.t('toast_block_saved'));
   });
 
-  // 11. View Modes
-  document.getElementById('viewWeeklyMatrixBtn').addEventListener('click', () => {
-    currentViewMode = 'weekly';
-    SafeStorage.setItem(CONFIG.VIEW_KEY, 'weekly');
-    syncViewButtonsUI();
+  // 11. Calendar views and actions
+  document.getElementById('calendarViewSelect').addEventListener('change', event => {
+    currentViewMode = event.target.value;
+    SafeStorage.setItem(CONFIG.VIEW_KEY, currentViewMode);
     renderDayTabs();
     renderCurrentView();
   });
 
-  document.getElementById('viewDailyVerticalBtn').addEventListener('click', () => {
-    currentViewMode = 'daily-vertical';
-    SafeStorage.setItem(CONFIG.VIEW_KEY, 'daily-vertical');
-    syncViewButtonsUI();
-    renderDayTabs();
-    renderCurrentView();
+  document.getElementById('mobileBreaksBtn').addEventListener('click', () => {
+    document.getElementById('toggleBreaksBtn').click();
+  });
+  document.getElementById('todayActiveAction').addEventListener('click', () => {
+    const active = getActiveCalendarBlock();
+    if (!active) return;
+    if (active.meta.type === 'work' && (pomodoroState.isRunning || pomodoroState.isPaused)) {
+      pomodoroOpenTargetBlockModal();
+      return;
+    }
+    openEditModal(active.weekKey, active.dayId, active.meta.blockIndex);
+    if (active.meta.type === 'work') {
+      pomodoroStart();
+      closeEditModal();
+    }
   });
 
-  document.getElementById('viewDailyHorizontalBtn').addEventListener('click', () => {
-    currentViewMode = 'daily-horizontal';
-    SafeStorage.setItem(CONFIG.VIEW_KEY, 'daily-horizontal');
-    syncViewButtonsUI();
-    renderDayTabs();
-    renderCurrentView();
-  });
-
-  // 12. Week Navigation & Routine Automation
   document.getElementById('prevWeekBtn').addEventListener('click', () => {
     weekOffset--;
     renderCurrentView();
@@ -414,9 +378,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Copy Previous Week Routine
   const copyPrevWeekBtn = document.getElementById('copyPrevWeekBtn');
-  if (copyPrevWeekBtn) {
-    copyPrevWeekBtn.addEventListener('click', copyPreviousWeekRoutine);
-  }
+  if (copyPrevWeekBtn) copyPrevWeekBtn.addEventListener('click', copyPreviousWeekRoutine);
 
   // Routine Templates Modal Listeners
   const openTemplatesBtn = document.getElementById('openTemplatesBtn');
@@ -442,7 +404,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const newTemplateNameInput = document.getElementById('newTemplateNameInput');
   if (newTemplateNameInput) {
     newTemplateNameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         saveCurrentWeekAsTemplate();
       }
@@ -523,14 +485,14 @@ window.addEventListener('DOMContentLoaded', () => {
   const confirmAcceptBtn = document.getElementById('confirmAcceptBtn');
   if (confirmAcceptBtn) {
     confirmAcceptBtn.addEventListener('click', () => {
-      if (typeof pendingConfirmAction === 'function') {
-        pendingConfirmAction();
-      }
+      const action = pendingConfirmAction;
       closeConfirmDialog();
+      action?.();
     });
   }
 
   // 16. Backup Operations
+  document.getElementById('downloadPreviousBackupBtn').addEventListener('click', downloadPreviousBackup);
   const exportJsonBtn = document.getElementById('exportJsonBtn');
   if (exportJsonBtn) exportJsonBtn.addEventListener('click', exportToJson);
 
@@ -571,7 +533,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('jumpCurrentBtn').addEventListener('click', scrollToCurrentBlock);
 
   // 18. Block Modal listeners
-  document.getElementById('closeModalBtn').addEventListener('click', saveBlockModalChanges);
+  document.getElementById('closeModalBtn').addEventListener('click', closeEditModal);
   document.getElementById('modalCancelBtn').addEventListener('click', closeEditModal);
   document.getElementById('modalSaveBtn').addEventListener('click', saveBlockModalChanges);
 
@@ -589,7 +551,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const blockModal = document.getElementById('blockModal');
   if (blockModal) {
     blockModal.addEventListener('click', (e) => {
-      if (e.target.id === 'blockModal') saveBlockModalChanges();
+      if (e.target.id === 'blockModal') closeEditModal();
     });
   }
 
@@ -615,19 +577,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // 21. Global Keyboard Navigation & Shortcuts
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeEditModal();
-      closeTasksHubModal();
-      closeTagsModal();
-      closePasteBackupModal();
-      closeConfirmDialog();
-      closeSupabaseModal();
-      closeSettingsModal();
-      closeShortcutsModal();
-      closeTemplatesModal();
-      closeInsightsModal();
-      return;
-    }
+    if (handlePlannerDialogKey(e)) return;
 
     // Ignore single key shortcuts if user is currently typing in an input, textarea, or select
     const targetTag = e.target.tagName;

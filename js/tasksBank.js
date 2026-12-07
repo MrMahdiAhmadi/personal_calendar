@@ -7,6 +7,11 @@
  */
 let currentDragSourceEl = null;
 
+function focusTaskControl(containerId, taskId, selector) {
+  const row = [...document.getElementById(containerId).children].find(item => item.dataset.taskId === taskId);
+  (row?.querySelector(selector) || document.getElementById(containerId))?.focus({ preventScroll: true });
+}
+
 function setupDragAndDropItem(itemEl, containerEl, onDropCallback) {
   itemEl.setAttribute('draggable', 'true');
 
@@ -64,6 +69,15 @@ function setupDragAndDropItem(itemEl, containerEl, onDropCallback) {
   // Mobile Touch Drag & Drop via Drag Handle
   const handleEl = itemEl.querySelector('.task-drag-handle');
   if (handleEl) {
+    handleEl.addEventListener('keydown', event => {
+      if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      const before = event.key === 'ArrowUp';
+      const neighbor = before ? itemEl.previousElementSibling : itemEl.nextElementSibling;
+      if (!neighbor?.dataset.taskId) return;
+      onDropCallback(itemEl.dataset.taskId, neighbor.dataset.taskId, before);
+      focusTaskControl(container.id, itemEl.dataset.taskId, '.task-drag-handle');
+    });
     let touchStartY = 0;
     let isTouchDragging = false;
     let currentOverEl = null;
@@ -193,7 +207,7 @@ function renderTasksHubFilterTabs() {
     }
     btn.innerHTML = `
       <span class="w-2 h-2 rounded-full" style="background-color: ${t.color}"></span>
-      <span>${escapeHtml(t.name)}</span>
+      <span>${escapeHtml(I18N.tagName(t))}</span>
     `;
     btn.onclick = () => {
       activeHubFilterTag = t.id;
@@ -243,19 +257,22 @@ function renderTasksHubList() {
     filtered = sharedTasksBank.filter(t => !t.completed && t.tagId === activeHubFilterTag);
   }
 
+  const query = document.getElementById('tasksHubSearch')?.value.trim().toLocaleLowerCase() || '';
+  if (query) filtered = filtered.filter(task => task.title.toLocaleLowerCase().includes(query));
+
   const summaryEl = document.getElementById('tasksHubListSummary');
   if (summaryEl) {
     summaryEl.textContent = isArchiveView ? I18N.t('hub_summary_archive') : I18N.t('hub_summary_text');
   }
 
   const totalCountEl = document.getElementById('tasksHubTotalCount');
-  if (totalCountEl) totalCountEl.textContent = `${filtered.length} ${I18N.t('tasks_short')}`;
+  if (totalCountEl) totalCountEl.textContent = `${I18N.digits(filtered.length)} ${I18N.t('tasks_short')}`;
 
   if (filtered.length === 0) {
     container.innerHTML = `
       <div class="text-center py-8 text-xs text-slate-400">
         <i data-lucide="${isArchiveView ? 'archive' : 'inbox'}" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
-        ${isArchiveView ? I18N.t('hub_archive_empty_msg') : I18N.t('hub_empty_msg')}
+        ${I18N.t(query ? 'ui_no_search_results' : isArchiveView ? 'hub_archive_empty_msg' : 'hub_empty_msg')}
       </div>
     `;
     if (window.lucide) window.lucide.createIcons();
@@ -278,9 +295,9 @@ function renderTasksHubList() {
     }
 
     const dragHandleHtml = `
-      <div class="task-drag-handle p-1 -m-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex-shrink-0 cursor-grab active:cursor-grabbing" title="Drag to reorder">
+      <button type="button" class="task-drag-handle p-1 -m-1 text-slate-500 hover:text-slate-600 dark:hover:text-slate-200 flex-shrink-0" title="${I18N.t('ui_reorder_task')}">
         <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
-      </div>
+      </button>
     `;
 
     if (task.completed) {
@@ -288,7 +305,7 @@ function renderTasksHubList() {
         <div class="flex items-center gap-2 flex-1 min-w-0">
           ${dragHandleHtml}
           <span class="text-[10px] px-2 py-0.5 rounded-md font-semibold flex-shrink-0" style="background-color: ${tag.color}22; color: ${tag.color}">
-            ${escapeHtml(tag.name)}
+            ${escapeHtml(I18N.tagName(tag))}
           </span>
           <span class="flex-1 truncate line-through text-slate-400 font-medium">
             ${escapeHtml(task.title)}
@@ -302,7 +319,7 @@ function renderTasksHubList() {
           <button onclick="restoreSharedTaskFromArchive('${task.id}')" class="p-1.5 text-slate-500 hover:text-emerald-600 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="${I18N.t('hub_restore_task')}">
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
           </button>
-          <button onclick="deleteSharedTask('${task.id}')" class="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Delete">
+          <button onclick="deleteSharedTask('${task.id}')" class="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="${I18N.t('ui_delete')}">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -312,21 +329,25 @@ function renderTasksHubList() {
         <div class="flex items-center gap-2 flex-1 min-w-0">
           ${dragHandleHtml}
           <span class="text-[10px] px-2 py-0.5 rounded-md font-semibold flex-shrink-0" style="background-color: ${tag.color}22; color: ${tag.color}">
-            ${escapeHtml(tag.name)}
+            ${escapeHtml(I18N.tagName(tag))}
           </span>
-          <input type="text" value="${escapeHtml(task.title)}" onchange="updateSharedTaskTitle('${task.id}', this.value)" class="flex-1 bg-transparent border-b border-transparent focus:border-indigo-500 focus:outline-none text-slate-900 dark:text-white py-0.5 font-medium">
+          <input type="text" dir="auto" aria-label="${I18N.t('ui_task_title')}" value="${escapeHtml(task.title)}" onchange="updateSharedTaskTitle('${task.id}', this.value)" class="min-w-0 flex-1 bg-transparent border-b border-transparent focus:border-indigo-500 focus:outline-none text-slate-900 dark:text-white py-0.5 font-medium">
         </div>
         <div class="flex items-center gap-1 flex-shrink-0">
+          <button type="button" data-schedule-task class="planner-icon" title="${I18N.t('ui_schedule_task')}">
+            <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+          </button>
           <button onclick="archiveSharedTaskDirectly('${task.id}')" class="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="${I18N.t('quick_completed')}">
             <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
           </button>
-          <button onclick="deleteSharedTask('${task.id}')" class="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Delete">
+          <button onclick="deleteSharedTask('${task.id}')" class="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="${I18N.t('ui_delete')}">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
         </div>
       `;
     }
 
+    item.querySelector('[data-schedule-task]')?.addEventListener('click', () => openQuickTask(task.id));
     setupDragAndDropItem(item, container, (sourceId, targetId, insertBefore) => {
       reorderSharedTasksBank(sourceId, targetId, insertBefore);
     });
@@ -373,13 +394,7 @@ function addSharedTaskFromHub() {
   const title = titleInput.value.trim();
   if (!title) return;
 
-  const newTask = {
-    id: 'tsk-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-    tagId: tagId,
-    title: title,
-    completed: false,
-    completedAt: null
-  };
+  const newTask = createBankTask(title, tagId);
 
   clearDeletedTaskId(newTask.id);
   sharedTasksBank.push(newTask);
@@ -512,37 +527,11 @@ function isTaskAssignedToOtherActiveBlock(taskId, targetWeekKey, targetDayId, ta
 
 /* Block Modal Task Checklist */
 function renderModalBlockTasks() {
-  if (!activeModalTarget) return;
-  const { weekKey, dayId, blockIndex } = activeModalTarget;
-  const block = getBlockData(weekKey, dayId, blockIndex);
+  if (!blockEditDraft) return;
+  const block = blockEditDraft;
   const selectedTagId = document.getElementById('modalTagSelect').value;
 
-  // Filter tasks for this tag:
-  // 1. Show active tasks matching selected tag.
-  // 2. If already assigned to this block, keep it visible (even if completed or assigned).
-  // 3. If not assigned to this block:
-  //    - Exclude if completed/archived.
-  //    - Exclude if currently assigned to any OTHER block whose time has not passed yet.
-  //    - Include if previously assigned to a past/ended block but NOT completed (can be reassigned).
-  let tagTasks = sharedTasksBank.filter(t => {
-    if (t.tagId !== selectedTagId) return false;
-    const isAssignedToThisBlock = block.blockTasks && block.blockTasks[t.id] && block.blockTasks[t.id].assigned;
-    if (isAssignedToThisBlock) return true;
-    if (t.completed) return false;
-    if (isTaskAssignedToOtherActiveBlock(t.id, weekKey, dayId, blockIndex)) return false;
-    return true;
-  });
-
-  // Sort tasks according to block.taskOrder if defined
-  if (Array.isArray(block.taskOrder) && block.taskOrder.length > 0) {
-    const orderMap = new Map();
-    block.taskOrder.forEach((tid, idx) => orderMap.set(tid, idx));
-    tagTasks.sort((a, b) => {
-      const idxA = orderMap.has(a.id) ? orderMap.get(a.id) : 999999;
-      const idxB = orderMap.has(b.id) ? orderMap.get(b.id) : 999999;
-      return idxA - idxB;
-    });
-  }
+  const tagTasks = getDraftChecklist(selectedTagId);
 
   const listEl = document.getElementById('modalTagTasksList');
   if (!listEl) return;
@@ -560,9 +549,9 @@ function renderModalBlockTasks() {
     row.setAttribute('data-task-id', task.id);
 
     const dragHandleHtml = `
-      <div class="task-drag-handle p-1 -m-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex-shrink-0 cursor-grab active:cursor-grabbing" title="Drag to reorder">
+      <button type="button" class="task-drag-handle p-1 -m-1 text-slate-500 hover:text-slate-600 dark:hover:text-slate-200 flex-shrink-0" title="${I18N.t('ui_reorder_task')}">
         <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
-      </div>
+      </button>
     `;
 
     row.innerHTML = `
@@ -575,13 +564,11 @@ function renderModalBlockTasks() {
       </div>
 
       ${blockTaskState.assigned ? `
-        <button type="button" onclick="toggleBlockTaskCompleted('${task.id}')" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition flex-shrink-0 ${blockTaskState.completed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}">
+        <button type="button" data-task-complete aria-pressed="${blockTaskState.completed}" onclick="toggleBlockTaskCompleted('${task.id}')" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition flex-shrink-0 ${blockTaskState.completed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}">
           <i data-lucide="${blockTaskState.completed ? 'check-circle' : 'circle'}" class="w-3 h-3"></i>
           <span>${blockTaskState.completed ? I18N.t('quick_completed') : I18N.t('status_pending')}</span>
         </button>
-      ` : `
-        <span class="text-[10px] text-slate-400 flex-shrink-0">---</span>
-      `}
+      ` : ''}
     `;
 
     setupDragAndDropItem(row, listEl, (sourceId, targetId, insertBefore) => {
@@ -594,171 +581,60 @@ function renderModalBlockTasks() {
   if (window.lucide) window.lucide.createIcons();
 }
 
-/**
- * Reorders tasks inside the active block's checklist and persists
- */
+function getDraftChecklist(tagId) {
+  const { weekKey, dayId, blockIndex } = activeModalTarget;
+  const { blockTasks, taskOrder, newTasks, base } = blockEditDraft;
+  const order = new Map(taskOrder.map((id, index) => [id, index]));
+  return [...sharedTasksBank, ...newTasks].filter(task => {
+    if (blockTasks[task.id]?.assigned) return true;
+    if (task.tagId !== tagId || (task.completed && !base.blockTasks[task.id]?.assigned)) return false;
+    return !isTaskAssignedToOtherActiveBlock(task.id, weekKey, dayId, blockIndex);
+  }).sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+}
+
 function reorderBlockTasks(sourceId, targetId, insertBefore) {
-  if (!activeModalTarget) return;
-  const { weekKey, dayId, blockIndex } = activeModalTarget;
-  const block = getBlockData(weekKey, dayId, blockIndex);
-  const selectedTagId = document.getElementById('modalTagSelect').value;
-
-  // Retrieve current ordered list of tasks for this tag matching visible checklist criteria
-  let currentTasks = sharedTasksBank.filter(t => {
-    if (t.tagId !== selectedTagId) return false;
-    const isAssigned = block.blockTasks && block.blockTasks[t.id] && block.blockTasks[t.id].assigned;
-    if (isAssigned) return true;
-    if (t.completed) return false;
-    if (isTaskAssignedToOtherActiveBlock(t.id, weekKey, dayId, blockIndex)) return false;
-    return true;
-  });
-
-  if (Array.isArray(block.taskOrder) && block.taskOrder.length > 0) {
-    const orderMap = new Map();
-    block.taskOrder.forEach((tid, idx) => orderMap.set(tid, idx));
-    currentTasks.sort((a, b) => {
-      const idxA = orderMap.has(a.id) ? orderMap.get(a.id) : 999999;
-      const idxB = orderMap.has(b.id) ? orderMap.get(b.id) : 999999;
-      return idxA - idxB;
-    });
-  }
-
-  const currentIds = currentTasks.map(t => t.id);
-  const sourceIdx = currentIds.indexOf(sourceId);
-  const targetIdx = currentIds.indexOf(targetId);
-
-  if (sourceIdx === -1 || targetIdx === -1 || sourceIdx === targetIdx) return;
-
-  const [movedId] = currentIds.splice(sourceIdx, 1);
-  const newTargetIdx = currentIds.indexOf(targetId);
-  const insertIdx = insertBefore ? newTargetIdx : newTargetIdx + 1;
-  currentIds.splice(insertIdx, 0, movedId);
-
-  block.taskOrder = currentIds;
-
-  // Also adjust sharedTasksBank relative order for these tasks so the order feels natural across the app
-  reorderSharedTasksBankRelativeTo(sourceId, targetId, insertBefore);
-
-  saveAppData();
-  PendingSyncManager.enqueue({
-    type: 'upsert_block',
-    key: `${weekKey}-${dayId}-${blockIndex}`,
-    data: { weekKey, dayId, blockIndex, block }
-  });
-
+  if (!blockEditDraft || sourceId === targetId) return;
+  const ids = getDraftChecklist(document.getElementById('modalTagSelect').value).map(task => task.id);
+  if (!ids.includes(sourceId) || !ids.includes(targetId)) return;
+  ids.splice(ids.indexOf(sourceId), 1);
+  ids.splice(ids.indexOf(targetId) + (insertBefore ? 0 : 1), 0, sourceId);
+  const visible = new Set(ids);
+  blockEditDraft.taskOrder = [...ids, ...blockEditDraft.taskOrder.filter(id => !visible.has(id))];
   renderModalBlockTasks();
 }
 
-/**
- * Reorders tasks in sharedTasksBank without triggering hub list re-render (helper)
- */
-function reorderSharedTasksBankRelativeTo(sourceId, targetId, insertBefore) {
-  const sourceIndex = sharedTasksBank.findIndex(t => t.id === sourceId);
-  const targetIndex = sharedTasksBank.findIndex(t => t.id === targetId);
-
-  if (sourceIndex === -1 || targetIndex === -1 || sourceIndex === targetIndex) return;
-
-  const [movedTask] = sharedTasksBank.splice(sourceIndex, 1);
-  const newTargetIndex = sharedTasksBank.findIndex(t => t.id === targetId);
-  const insertIndex = insertBefore ? newTargetIndex : newTargetIndex + 1;
-
-  sharedTasksBank.splice(insertIndex, 0, movedTask);
-  saveTasksBank();
-}
-
-function toggleBlockTaskAssigned(taskId, isAssigned) {
-  if (!activeModalTarget) return;
-  const { weekKey, dayId, blockIndex } = activeModalTarget;
-  const block = getBlockData(weekKey, dayId, blockIndex);
-  if (!block.blockTasks) block.blockTasks = {};
-  if (!block.blockTasks[taskId]) {
-    block.blockTasks[taskId] = { assigned: false, completed: false };
-  }
-  block.blockTasks[taskId].assigned = isAssigned;
-  saveAppData();
-  PendingSyncManager.enqueue({
-    type: 'upsert_block',
-    key: `${weekKey}-${dayId}-${blockIndex}`,
-    data: { weekKey, dayId, blockIndex, block }
-  });
+function toggleBlockTaskAssigned(taskId, assigned) {
+  if (!blockEditDraft) return;
+  const previous = blockEditDraft.blockTasks[taskId];
+  blockEditDraft.blockTasks[taskId] = { assigned, completed: previous?.completed ?? false };
   renderModalBlockTasks();
+  focusTaskControl('modalTagTasksList', taskId, 'input');
 }
 
 function toggleBlockTaskCompleted(taskId) {
-  if (!activeModalTarget) return;
-  const { weekKey, dayId, blockIndex } = activeModalTarget;
-  const block = getBlockData(weekKey, dayId, blockIndex);
-  if (block.blockTasks && block.blockTasks[taskId]) {
-    const isNowCompleted = !block.blockTasks[taskId].completed;
-    block.blockTasks[taskId].completed = isNowCompleted;
+  const task = blockEditDraft?.blockTasks[taskId];
+  if (!task?.assigned) return;
+  task.completed = !task.completed;
+  renderModalBlockTasks();
+  focusTaskControl('modalTagTasksList', taskId, '[data-task-complete]');
+}
 
-    // Synchronize with central Task Bank
-    const bankTask = sharedTasksBank.find(t => t.id === taskId);
-    if (bankTask) {
-      bankTask.completed = isNowCompleted;
-      bankTask.completedAt = isNowCompleted ? new Date().toISOString() : null;
-      saveTasksBank();
-      PendingSyncManager.enqueue({
-        type: 'upsert_task',
-        key: bankTask.id,
-        data: bankTask
-      });
-    }
-
-    saveAppData();
-    PendingSyncManager.enqueue({
-      type: 'upsert_block',
-      key: `${weekKey}-${dayId}-${blockIndex}`,
-      data: { weekKey, dayId, blockIndex, block }
-    });
-    renderModalBlockTasks();
-    renderCurrentView();
-
-    if (isNowCompleted) {
-      showToast(I18N.t('toast_task_archived'));
-    }
-  }
+function createBankTask(title, tagId) {
+  return {
+    id: 'tsk-' + (globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random()),
+    tagId, title, completed: false, completedAt: null
+  };
 }
 
 function addQuickTaskFromBlock() {
+  if (!blockEditDraft) return;
   const input = document.getElementById('modalQuickNewTaskInput');
   const title = input.value.trim();
-  const currentTagId = document.getElementById('modalTagSelect').value;
   if (!title) return;
-
-  const newTask = {
-    id: 'tsk-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-    tagId: currentTagId,
-    title: title,
-    completed: false,
-    completedAt: null
-  };
-
-  clearDeletedTaskId(newTask.id);
-  sharedTasksBank.push(newTask);
-  saveTasksBank();
-
-  PendingSyncManager.enqueue({
-    type: 'upsert_task',
-    key: newTask.id,
-    data: newTask
-  });
-
-  // Assign to current block
-  if (activeModalTarget) {
-    const { weekKey, dayId, blockIndex } = activeModalTarget;
-    const block = getBlockData(weekKey, dayId, blockIndex);
-    if (!block.blockTasks) block.blockTasks = {};
-    block.blockTasks[newTask.id] = { assigned: true, completed: false };
-    saveAppData();
-    PendingSyncManager.enqueue({
-      type: 'upsert_block',
-      key: `${weekKey}-${dayId}-${blockIndex}`,
-      data: { weekKey, dayId, blockIndex, block }
-    });
-  }
-
+  const task = createBankTask(title, document.getElementById('modalTagSelect').value);
+  blockEditDraft.newTasks.push(task);
+  blockEditDraft.blockTasks[task.id] = { assigned: true, completed: false };
   input.value = '';
   renderModalBlockTasks();
-  showToast(I18N.t('toast_task_added'));
+  input.focus();
 }

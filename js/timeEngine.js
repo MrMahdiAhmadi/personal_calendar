@@ -137,6 +137,34 @@ function formatWeekDates(weekKey) {
     : `${formatter.format(start)} – ${formatter.format(end)}`;
 }
 
+function formatCalendarDay(weekKey, dayId) {
+  const offset = DAYS_OF_WEEK.findIndex(day => day.id === dayId);
+  const date = new Date(Date.parse(weekKey) + offset * DAY_MILLISECONDS);
+  return new Intl.DateTimeFormat(I18N.currentLang === 'fa' ? 'fa-IR' : 'en-CA', {
+    timeZone: 'UTC', calendar: AppSettings.get('calendarType') === 'persian' ? 'persian' : 'gregory',
+    month: 'short', day: 'numeric'
+  }).format(date);
+}
+
+function formatTimeRange(meta, isolate = false) {
+  const range = I18N.digits(`${meta.startTimeStr} – ${meta.endTimeStr}`);
+  return isolate ? '\u2066' + range + '\u2069' : range;
+}
+
+function getTaskDestinations(time, weekKey, days = 1) {
+  const dayIndex = DAYS_OF_WEEK.findIndex(day => day.id === time.todayDayId);
+  return Array.from({ length: days }, (_, offset) => {
+    const index = dayIndex + offset;
+    const targetWeek = index < 7 ? weekKey : new Date(Date.parse(weekKey) + 7 * DAY_MILLISECONDS).toISOString().slice(0, 10);
+    const dayId = DAYS_OF_WEEK[index % 7].id;
+    const schedule = getWeekSchedule(targetWeek);
+    return schedule.filter(meta => meta.type === 'work' &&
+      (offset > 0 || (blockScheduleStart(meta, schedule) < 1440 &&
+        blockScheduleStart(meta, schedule) + meta.durationMins > time.totalMinutesOfDay)))
+      .map(meta => ({ weekKey: targetWeek, dayId, meta }));
+  }).flat();
+}
+
 function blockScheduleStart(meta, schedule) {
   return meta.startMin + (meta.startMin < schedule[0].startMin ? 1440 : 0);
 }
@@ -164,107 +192,71 @@ function updateLiveIranTicker() {
   const currentTime = getCurrentTime();
   const timeEl = document.getElementById('iranLiveTime');
   const dateEl = document.getElementById('iranLiveDate');
-  const isPersian = typeof AppSettings !== 'undefined' && AppSettings.get('calendarType') === 'persian';
-
-  // Ensure header timezone badge is updated with the active timezone
+  const persianCalendar = AppSettings.get('calendarType') === 'persian';
   updateTimezoneBadge();
 
-  if (timeEl) timeEl.textContent = currentTime.timeString;
-  if (dateEl) dateEl.textContent = isPersian ? currentTime.persianDateStr : currentTime.gregorianDateStr;
+  if (timeEl) timeEl.textContent = I18N.digits(currentTime.timeString);
+  if (dateEl) dateEl.textContent = persianCalendar ? currentTime.persianDateStr : currentTime.gregorianDateStr;
 
-  const activeTarget = getActiveCalendarBlock(currentTime);
-  const activeIndex = activeTarget?.meta.blockIndex ?? -1;
-  const activeBadge = document.getElementById('activeBlockBadge');
-  if (activeBadge) {
-    if (activeIndex !== -1) {
-      const meta = activeTarget.meta;
-      const isWork = meta.type === 'work';
-      const isSleep = meta.type === 'sleep';
-      const isWinddown = meta.type === 'winddown';
-      const todayDayObj = DAYS_OF_WEEK.find(d => d.id === activeTarget.dayId);
-
-      const curWeekKey = activeTarget.weekKey;
-      const dayData = (weeksData[curWeekKey] && weeksData[curWeekKey][activeTarget.dayId]) || {};
-      const blockData = dayData[activeIndex] || {};
-      const title = blockData.title || getDefaultBlockTitle(meta);
-
-      let tagSuffix = '';
-      let badgeStyle = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-300';
-      let iconHtml = '';
-
-      if (isSleep) {
-        tagSuffix = I18N.t('sleep_tag_suffix');
-        badgeStyle = 'bg-slate-800 text-indigo-200 border border-indigo-700/50';
-        iconHtml = '<i data-lucide="moon" class="w-3 h-3 text-indigo-300"></i>';
-      } else if (isWinddown) {
-        tagSuffix = I18N.t('winddown_tag_suffix');
-        badgeStyle = 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
-        iconHtml = '<i data-lucide="sunset" class="w-3 h-3 text-amber-500"></i>';
-      } else if (isWork) {
-        tagSuffix = I18N.t('work_tag_suffix', { mins: meta.durationMins });
-        badgeStyle = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-300';
-        iconHtml = '<i data-lucide="briefcase" class="w-3 h-3 text-indigo-500"></i>';
-      } else {
-        tagSuffix = I18N.t('break_tag_suffix', { mins: meta.durationMins });
-        badgeStyle = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300';
-        iconHtml = '<i data-lucide="coffee" class="w-3 h-3 text-emerald-500"></i>';
-      }
-
-      activeBadge.innerHTML = `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeStyle}">
-          ${iconHtml}
-          <span>${todayDayObj.name} | ${meta.startTimeStr} - ${meta.endTimeStr}</span>
-        </span>
-        <span class="truncate max-w-[220px] font-semibold">${escapeHtml(title)}</span>
-        <span class="text-xs text-slate-400 font-normal">(${tagSuffix})</span>
-      `;
-    } else {
-      activeBadge.innerHTML = `<span class="text-slate-400 font-normal">${I18N.t('night_cycle_end')}</span>`;
-    }
-  }
-
-  refreshActiveRingInViews(activeTarget?.dayId, activeIndex, activeTarget?.weekKey);
-}
-
-function refreshActiveRingInViews(todayDayId, activeIndex, activeWeek) {
-  const isCurrentWeek = getWeekKey(weekOffset) === activeWeek;
-
-  document.querySelectorAll('.block-element').forEach(el => {
-    el.classList.remove('active-block-current', 'ring-4', 'ring-indigo-500/80', 'pulse-ring', 'border-indigo-500');
-    const existingBadge = el.querySelector('.active-now-badge-container');
-    if (existingBadge) {
-      existingBadge.remove();
-    }
-
-    if (isCurrentWeek) {
-      const elDay = el.getAttribute('data-day');
-      const elIdx = parseInt(el.getAttribute('data-index'), 10);
-      if (elDay === todayDayId && elIdx === activeIndex) {
-        el.classList.add('active-block-current');
-
-        const badgeContainer = document.createElement('div');
-        badgeContainer.className = 'active-now-badge-container flex items-center justify-end';
-        const badgeText = (typeof I18N !== 'undefined' && I18N.t) ? I18N.t('active_now_badge') : 'NOW';
-        badgeContainer.innerHTML = `
-          <span class="active-now-badge">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span>
-            <span>${badgeText}</span>
-          </span>
-        `;
-
-        const topRow = el.querySelector('.flex.items-center.justify-between') ||
-                       el.querySelector('.flex.items-start.justify-between') ||
-                       el.firstElementChild;
-        if (topRow) {
-          topRow.appendChild(badgeContainer);
-        } else {
-          el.prepend(badgeContainer);
-        }
-      }
-    }
+  const currentWeek = getWeekKey();
+  const active = getActiveCalendarBlock(currentTime, currentWeek);
+  renderOverviewBlock(document.getElementById('activeBlockBadge'), active);
+  const schedule = getWeekSchedule(currentWeek);
+  const nextMeta = schedule.find(block => {
+    const start = blockScheduleStart(block, schedule);
+    return start > currentTime.totalMinutesOfDay;
   });
+  const next = nextMeta ? { weekKey: currentWeek, dayId: currentTime.todayDayId, meta: nextMeta }
+    : getTaskDestinations(currentTime, currentWeek, 2).find(target => target.dayId !== currentTime.todayDayId);
+  renderOverviewBlock(document.getElementById('nextBlockBadge'), next);
+
+  const action = document.getElementById('todayActiveAction');
+  if (action) {
+    action.hidden = !active;
+    const timerIsActive = typeof pomodoroState !== 'undefined' && (pomodoroState.isRunning || pomodoroState.isPaused);
+    action.textContent = I18N.t(active?.meta.type === 'work' ? (timerIsActive ? 'ui_timer_details' : 'ui_focus_start') : 'ui_edit');
+  }
+  refreshActiveRingInViews(active);
 }
 
+function getBlockDisplayTitle(block) {
+  if (block?.title) return block.title;
+  const checklist = block?.blockTasks || {};
+  const ids = new Set([...(block?.taskOrder || []), ...Object.keys(checklist)]);
+  for (const id of ids) {
+    if (!checklist[id]?.assigned || checklist[id].completed) continue;
+    const task = sharedTasksBank.find(entry => entry.id === id);
+    if (task) return task.title;
+  }
+  return '';
+}
+
+function renderOverviewBlock(element, target) {
+  if (!element) return;
+  let label = I18N.t('ui_no_next');
+  let time = '';
+  if (target) {
+    const { weekKey, dayId, meta } = target;
+    label = getBlockDisplayTitle(weeksData[weekKey]?.[dayId]?.[meta.blockIndex]) || I18N.t('block_type_' + meta.type);
+    time = formatTimeRange(meta);
+  }
+  const content = `<span class="overview-title" dir="auto">${escapeHtml(label)}</span>` +
+    (time ? `<span class="overview-time" dir="ltr">${time}</span>` : '');
+  if (element.dataset.rendered === content) return;
+  element.dataset.rendered = content;
+  element.innerHTML = content;
+}
+
+function refreshActiveRingInViews(target) {
+  const old = document.querySelector('.active-block-current');
+  const next = target && getWeekKey(weekOffset) === target.weekKey
+    ? document.querySelector(`.block-element[data-day="${target.dayId}"][data-index="${target.meta.blockIndex}"]`) : null;
+  if (old === next) return;
+  old?.classList.remove('active-block-current');
+  old?.removeAttribute('aria-current');
+  next?.classList.add('active-block-current');
+  next?.setAttribute('aria-current', 'time');
+}
 function scrollToCurrentBlock() {
   const currentTime = getCurrentTime();
   if (weekOffset !== 0) {

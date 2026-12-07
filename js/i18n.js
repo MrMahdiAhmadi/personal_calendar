@@ -8,6 +8,63 @@ const I18N = {
 
   translations: {
     en: {
+      ui_short_title: "Planner",
+      ui_block_count: "{count} blocks",
+      ui_required_title: "Enter a task title.",
+      ui_recovery_failed: "There is not enough browser storage to save the previous copy. Download a backup before retrying.",
+      ui_close: "Close",
+      ui_tag_color: "Category color",
+      ui_session_ratio: "({done} of {total})",
+      ui_edit: "Edit",
+      ui_delete: "Delete",
+      ui_category: "Category",
+      ui_navigation: "Calendar navigation",
+      ui_search_tasks: "Search tasks",
+      ui_no_search_results: "No tasks match your search.",
+      ui_task_title: "Task title",
+      ui_destination: "Destination",
+      ui_bank_destination: "Task bank · schedule later",
+      ui_schedule_task: "Schedule task",
+      ui_choose_block: "Choose a work block to schedule this task.",
+      ui_unavailable_block: "The task or block is unavailable. Choose another block or save to the task bank.",
+      ui_task_scheduled: "Task scheduled.",
+      ui_reorder_task: "Reorder with ↑ and ↓, or drag",
+      ui_display: "Calendar view",
+      ui_week_tools: "Week tools",
+      ui_next_block: "Next",
+      ui_no_next: "No upcoming block",
+      ui_empty_block: "Available",
+      ui_past_blocks: "Earlier today",
+      ui_done_blocks: "Work blocks done",
+      ui_focus_start: "Start focus",
+      ui_timer_details: "Open timer",
+      block_type_work: "Work",
+      block_type_break: "Break",
+      edit_conflict: "This block or one of its tasks changed. Reopen the block to review the latest data.",
+      ui_preview: "Preview restore",
+      ui_restore_title: "Restore backup?",
+      ui_restore_summary: "Browser calendar. Replace {currentWeeks} weeks, {currentTasks} tasks and {currentTemplates} templates with {weeks} weeks, {tasks} tasks and {templates} templates. The previous copy can be downloaded after restoring.",
+      ui_restore_cloud: "Cloud sync will pause until you choose which copy to keep.",
+      ui_recovery_download: "Download previous backup",
+      ui_no_recovery: "No previous restore copy is available.",
+      ui_invalid_json: "The backup is not valid JSON.",
+      ui_clipboard_error: "Could not copy the backup.",
+      ui_replace_week_title: "Replace this week’s plan?",
+      ui_replace_week: "Destination: {week}. Replace {current} recorded blocks with {incoming} routine blocks. Current notes, assignments and timer records in that week will be replaced.",
+      ui_paste_help: "Paste a JSON backup to see what will be restored.",
+      ui_insights_no_data: "No elapsed planned blocks in this period.",
+      ui_insights_no_tasks: "No assigned tasks in this period.",
+      ui_insights_plan_total: "planned by category",
+      ui_insights_period_week: "Selected week",
+      ui_insights_period_month: "Selected week and 3 prior weeks",
+      ui_insights_logged: "recorded with the timer",
+      ui_insights_planned: "{time} planned",
+      ui_insights_adherence_basis: "of {total} elapsed planned blocks",
+      ui_tag_misc: "General",
+      ui_tag_work: "Work & Projects",
+      ui_tag_study: "Study & Learning",
+      ui_tag_fitness: "Health & Fitness",
+      ui_tag_leisure: "Rest & Leisure",
       app_title: "24-Hour Time Blocking Planner",
       app_subtitle: "Weekly ultradian cycle planner (90m work / 30m break) with shared task bank",
       tz_badge: "Timezone: {tz}",
@@ -215,8 +272,8 @@ const I18N = {
       modal_notes_placeholder: "Log key outcomes, links, or takeaways...",
       modal_cancel: "Cancel",
       modal_save: "Save Changes",
-      modal_block_work_desc: "Cycle {cycle}: Deep Work Block (90 Minutes)",
-      modal_block_break_desc: "Cycle {cycle}: Rest & Recharge Block (30 Minutes)",
+      modal_block_work_desc: "Cycle {cycle}: Deep Work Block ({mins} minutes)",
+      modal_block_break_desc: "Cycle {cycle}: Rest & Recharge Block ({mins} minutes)",
 
       // Pomodoro Timer
       pomodoro_section_title: "Pomodoro Timer",
@@ -348,6 +405,63 @@ const I18N = {
     },
 
     fa: {
+      ui_short_title: "تقویم",
+      ui_block_count: "{count} بازه",
+      ui_required_title: "عنوان کار را وارد کنید.",
+      ui_recovery_failed: "فضای مرورگر برای نگه‌داشتن نسخهٔ قبلی کافی نیست. قبل از تلاش دوباره، بکاپ را دانلود کنید.",
+      ui_close: "بستن",
+      ui_tag_color: "رنگ دسته",
+      ui_session_ratio: "({done} از {total})",
+      ui_edit: "ویرایش",
+      ui_delete: "حذف",
+      ui_category: "دسته",
+      ui_navigation: "ناوبری تقویم",
+      ui_search_tasks: "جست‌وجوی کارها",
+      ui_no_search_results: "کاری مطابق جست‌وجو پیدا نشد.",
+      ui_task_title: "عنوان کار",
+      ui_destination: "مقصد",
+      ui_bank_destination: "بانک کارها · زمان‌بندی در آینده",
+      ui_schedule_task: "زمان‌بندی کار",
+      ui_choose_block: "برای زمان‌بندی کار، یک بازهٔ کاری انتخاب کنید.",
+      ui_unavailable_block: "کار یا بازه در دسترس نیست. بازهٔ دیگری انتخاب کنید یا کار را در بانک ثبت کنید.",
+      ui_task_scheduled: "کار زمان‌بندی شد.",
+      ui_reorder_task: "جابه‌جایی با کلیدهای بالا و پایین یا کشیدن",
+      ui_display: "نمای تقویم",
+      ui_week_tools: "ابزارهای هفته",
+      ui_next_block: "بعدی",
+      ui_no_next: "بازهٔ دیگری در پیش نیست",
+      ui_empty_block: "آزاد",
+      ui_past_blocks: "بازه‌های گذشتهٔ امروز",
+      ui_done_blocks: "بازه‌های کاری انجام‌شده",
+      ui_focus_start: "شروع تمرکز",
+      ui_timer_details: "باز کردن تایمر",
+      block_type_work: "کار",
+      block_type_break: "استراحت",
+      edit_conflict: "این بازه یا یکی از کارهای آن تغییر کرده است. برای دیدن اطلاعات به‌روز، بازه را دوباره باز کنید.",
+      ui_preview: "پیش‌نمایش بازیابی",
+      ui_restore_title: "بکاپ بازیابی شود؟",
+      ui_restore_summary: "تقویم این مرورگر. {currentWeeks} هفته، {currentTasks} کار و {currentTemplates} الگو با {weeks} هفته، {tasks} کار و {templates} الگوی بکاپ جایگزین می‌شوند. نسخهٔ قبلی بعد از بازیابی قابل دریافت است.",
+      ui_restore_cloud: "همگام‌سازی ابری تا انتخاب نسخهٔ مورد نظر متوقف می‌شود.",
+      ui_recovery_download: "دریافت بکاپ پیش از بازیابی",
+      ui_no_recovery: "نسخه‌ای از پیش از بازیابی در دسترس نیست.",
+      ui_invalid_json: "ساختار JSON بکاپ معتبر نیست.",
+      ui_clipboard_error: "کپی بکاپ ناموفق بود.",
+      ui_replace_week_title: "برنامهٔ این هفته جایگزین شود؟",
+      ui_replace_week: "مقصد، {week} است. {current} بازهٔ ثبت‌شده با {incoming} بازهٔ الگو جایگزین می‌شوند. یادداشت‌ها، کارهای تخصیص‌یافته و زمان‌های تمرکز آن هفته جایگزین می‌شوند.",
+      ui_paste_help: "برای دیدن پیش‌نمایش بازیابی، متن بکاپ JSON را جای‌گذاری کنید.",
+      ui_insights_no_data: "در این دوره هنوز هیچ بازهٔ برنامه‌ریزی‌شده‌ای نگذشته است.",
+      ui_insights_no_tasks: "در این دوره کاری به بازه‌ای اختصاص داده نشده است.",
+      ui_insights_plan_total: "برنامه‌ریزی‌شده در دسته‌ها",
+      ui_insights_period_week: "هفتهٔ انتخاب‌شده",
+      ui_insights_period_month: "هفتهٔ انتخاب‌شده و ۳ هفتهٔ قبل",
+      ui_insights_logged: "ثبت‌شده با تایمر",
+      ui_insights_planned: "{time} برنامه‌ریزی‌شده",
+      ui_insights_adherence_basis: "از {total} بازهٔ برنامه‌ریزی‌شدهٔ گذشته",
+      ui_tag_misc: "عمومی",
+      ui_tag_work: "کار و پروژه‌ها",
+      ui_tag_study: "مطالعه و یادگیری",
+      ui_tag_fitness: "سلامت و ورزش",
+      ui_tag_leisure: "استراحت و تفریح",
       app_title: "پلنر هفتگی بلاک‌بندی ۲۴ ساعته",
       app_subtitle: "برنامه‌ریزی شنبه تا جمعه با بانک تسک مشترک بر اساس هر تگ",
       tz_badge: "منطقه زمانی: {tz}",
@@ -452,7 +566,7 @@ const I18N = {
       insights_modal_sub: "تحلیل ساعت‌های کار عمیق، سهم حوزه‌ها و نرخ تعهد به برنامه",
       insights_period_week: "این هفته",
       insights_period_month: "۴ هفتهٔ اخیر",
-      insights_deep_work: "ساعت کار عمیق انجام‌شده",
+      insights_deep_work: "کار عمیق انجام‌شده",
       insights_hours_short: "ساعت",
       insights_scheduled_total: "از مجموع {hours} ساعت کار برنامه‌ریزی‌شده",
       insights_commitment: "نرخ تعهد به برنامه",
@@ -555,8 +669,8 @@ const I18N = {
       modal_notes_placeholder: "ثبت دستاوردها، لینک‌ها، یا نکات مهم این بلاک...",
       modal_cancel: "انصراف",
       modal_save: "ذخیره تغییرات",
-      modal_block_work_desc: "سیکل {cycle}: بلوک تمرکز و کار عمیق (۹۰ دقیقه)",
-      modal_block_break_desc: "سیکل {cycle}: بلوک استراحت و تنفس (۳۰ دقیقه)",
+      modal_block_work_desc: "سیکل {cycle}: بلوک تمرکز و کار عمیق ({mins} دقیقه)",
+      modal_block_break_desc: "سیکل {cycle}: بلوک استراحت و تنفس ({mins} دقیقه)",
 
       // Pomodoro Timer
       pomodoro_section_title: "تایمر پومودورو",
@@ -711,9 +825,19 @@ const I18N = {
     const dict = this.translations[this.currentLang] || this.translations.en;
     let str = dict[key] || this.translations.en[key] || key;
     Object.keys(params).forEach(p => {
-      str = str.replace(new RegExp(`\\{${p}\\}`, 'g'), params[p]);
+      str = str.replace(new RegExp(`\\{${p}\\}`, 'g'), () => typeof params[p] === 'number' ? this.digits(params[p]) : params[p]);
     });
     return str;
+  },
+
+  digits(value) {
+    const text = String(value);
+    return this.currentLang === 'fa' ? text.replace(/[0-9]/g, digit => '۰۱۲۳۴۵۶۷۸۹'[digit]) : text;
+  },
+
+  tagName(tag) {
+    const original = DEFAULT_TAGS.find(entry => entry.id === tag.id);
+    return original?.name === tag.name ? this.t('ui_tag_' + tag.id) : tag.name;
   },
 
   toggleLanguage() {
@@ -760,6 +884,10 @@ const I18N = {
     document.querySelectorAll('[data-i18n-title]').forEach(el => {
       const key = el.getAttribute('data-i18n-title');
       el.title = this.t(key);
+    });
+
+    document.querySelectorAll('[data-i18n-label]').forEach(el => {
+      el.setAttribute('aria-label', this.t(el.dataset.i18nLabel));
     });
 
     // Language switch button label

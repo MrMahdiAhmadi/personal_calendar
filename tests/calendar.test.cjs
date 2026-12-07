@@ -194,3 +194,93 @@ test('device access requires a dedicated 64-character hexadecimal key', () => {
   assert.equal(run("isCalendarDeviceKey('G'.repeat(64))"), false);
   assert.equal(run("isCalendarDeviceKey('sb_publishable_example')"), false);
 });
+
+test('cancel discards draft completion and new tasks; Save preserves live timer stats and survives reload', () => {
+  const run = loadCalendar();
+  run(`
+    document.documentElement = { classList: { add() {}, remove() {} } };
+    navigator.onLine = false;
+    loadAppData();
+    const target = { weekKey: getWeekKey(), dayId: 'sat', blockIndex: 0 };
+    const block = getBlockData(target.weekKey, target.dayId, target.blockIndex);
+    const meta = getWeekSchedule(target.weekKey)[target.blockIndex];
+    block.blockTasks['tsk-6'] = { assigned: true, completed: false };
+    saveAppData();
+    activeModalTarget = target;
+    blockEditDraft = makeBlockEditDraft(block, meta);
+    blockEditDraft.blockTasks['tsk-6'].completed = true;
+    blockEditDraft.newTasks.push(createBankTask('Draft only', 'misc'));
+    closeEditModal();
+  `);
+  assert.equal(run("block.blockTasks['tsk-6'].completed"), false);
+  assert.equal(run("sharedTasksBank.find(task => task.id === 'tsk-6').completed"), false);
+  assert.equal(run("sharedTasksBank.some(task => task.title === 'Draft only')"), false);
+  assert.equal(run("PendingSyncManager.getQueue().some(item => item.type === 'upsert_task')"), false);
+  run(`
+    const committed = makeBlockEditDraft(block, meta);
+    const newTask = createBankTask('Saved new task', 'misc');
+    committed.newTasks.push(newTask);
+    committed.blockTasks[newTask.id] = { assigned: true, completed: false };
+    committed.blockTasks['tsk-6'].completed = true;
+    block.pomodoro = { sessions: 1, totalFocusMinutes: 25 };
+  `);
+  assert.equal(run("saveBlockEdits(target, committed, { title: 'Saved' })"), true);
+  run("weeksData = {}; sharedTasksBank = []; loadAppData();");
+  assert.equal(run("getBlockData(target.weekKey, target.dayId, 0).title"), 'Saved');
+  assert.equal(run("getBlockData(target.weekKey, target.dayId, 0).pomodoro.totalFocusMinutes"), 25);
+  assert.equal(run("getBlockData(target.weekKey, target.dayId, 0).blockTasks[newTask.id].assigned"), true);
+  assert.equal(run("sharedTasksBank.find(task => task.id === 'tsk-6').completed"), true);
+  assert.equal(run("PendingSyncManager.getQueue().findIndex(item => item.key === newTask.id) < PendingSyncManager.getQueue().findIndex(item => item.type === 'upsert_block')"), true);
+});
+
+test('block edits detect a concurrently changed field without writing the draft', () => {
+  const run = loadCalendar();
+  assert.equal(run(`
+    {
+      const target = { weekKey: getWeekKey(), dayId: 'sat', blockIndex: 0 };
+      const block = getBlockData(target.weekKey, target.dayId, 0);
+      const draft = makeBlockEditDraft(block, getWeekSchedule(target.weekKey)[0]);
+      block.title = 'Other device';
+      !saveBlockEdits(target, draft, { title: 'This draft' }) &&
+        block.title === 'Other device' && !PendingSyncManager.getQueue().length;
+    }
+  `), true);
+});
+
+test('quick capture still saves to the bank after the final block and schedules only with a destination', () => {
+  const run = loadCalendar();
+  run(`
+    const week = getWeekKey();
+    const time = getCurrentTime();
+    const afterHours = { ...time, totalMinutesOfDay: 23 * 60 + 59 };
+    globalThis.getCurrentTime = () => afterHours;
+  `);
+  assert.equal(run('getTaskDestinations(afterHours, week).length'), 0);
+  assert.equal(run("saveQuickTask('Bank only', null, undefined)"), 'saved');
+  assert.equal(run("PendingSyncManager.getQueue().some(item => item.type === 'upsert_block')"), false);
+  run(`
+    const destination = getTaskDestinations(afterHours, week, 2)[0];
+    const bankTask = sharedTasksBank.find(task => task.title === 'Bank only');
+  `);
+  assert.equal(run("saveQuickTask('', bankTask.id, undefined)"), 'choose');
+  assert.equal(run("saveQuickTask('', bankTask.id, destination)"), 'saved');
+  assert.equal(run('getBlockData(destination.weekKey, destination.dayId, destination.meta.blockIndex).blockTasks[bankTask.id].assigned'), true);
+});
+
+test('insights distinguish planned work, recorded focus, and adherence without elapsed blocks', () => {
+  const run = loadCalendar();
+  run(`
+    const week = getWeekKey();
+    const time = { todayDayId: 'sat', totalMinutesOfDay: 1 };
+    globalThis.getCurrentTime = () => time;
+    const block = getBlockData(week, 'sat', 0);
+    block.title = 'One planned block';
+  `);
+  assert.equal(run('TimeInsights.getStats().scheduledWorkMinutes'), 90);
+  assert.equal(run('TimeInsights.getStats().completedWorkMinutes'), 0);
+  assert.equal(run('TimeInsights.getStats().loggedPomodoroMinutes'), 0);
+  assert.equal(run('TimeInsights.getStats().adherenceRate'), null);
+  run("time.totalMinutesOfDay = 9 * 60 + 1; block.status = 'completed';");
+  assert.equal(run('TimeInsights.getStats().adherenceRate'), 100);
+  assert.equal(run('TimeInsights.getStats().loggedPomodoroMinutes'), 0);
+});

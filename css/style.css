@@ -196,3 +196,353 @@ html[dir="rtl"] .sticky-time-col {
 .task-drag-item.drag-over-bottom {
   border-bottom: 2px solid #6366f1 !important;
 }
+
+:root {
+  --planner-panel: #fff;
+  --planner-soft: #f1f5f9;
+  --planner-line: #cbd5e1;
+  --planner-muted: #475569;
+  --planner-accent: #4f46e5;
+}
+
+.dark {
+  --planner-panel: #0f172a;
+  --planner-soft: #1e293b;
+  --planner-line: #334155;
+  --planner-muted: #cbd5e1;
+  --planner-accent: #4338ca;
+}
+
+:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 3px;
+}
+
+.dark :focus-visible {
+  outline-color: #a5b4fc;
+}
+
+body.dialog-open {
+  overflow: hidden;
+}
+
+#quickTaskForm {
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  padding-bottom: max(1rem, var(--sab));
+}
+
+.planner-primary,
+.planner-secondary,
+.planner-icon {
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  min-height: 2.5rem;
+  padding: .35rem .7rem;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.planner-primary {
+  background: var(--planner-accent);
+  color: #fff;
+}
+
+.planner-primary:hover {
+  background: #3730a3;
+}
+
+.planner-secondary,
+.planner-icon {
+  background: var(--planner-soft);
+  border-color: var(--planner-line);
+}
+
+.planner-icon {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: .45rem;
+}
+
+.planner-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  border: 1px solid var(--planner-line);
+  border-radius: .65rem;
+  background: var(--planner-panel);
+  padding: .4rem .65rem;
+  color: inherit;
+  font-size: .875rem;
+}
+
+.today-overview {
+  border: 1px solid var(--planner-line);
+  border-radius: 1rem;
+  background: var(--planner-panel);
+  padding: .75rem;
+}
+
+.today-overview-header,
+.today-overview-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.today-overview-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: .65rem;
+  margin-block: .65rem;
+}
+
+.today-overview-main > div {
+  padding: .5rem .6rem;
+  border-radius: .6rem;
+  background: var(--planner-soft);
+}
+
+.overview-label, .overview-time, .matrix-date {
+  display: block;
+  color: var(--planner-muted);
+  font-size: .75rem;
+}
+
+.overview-title {
+  display: block;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  max-height: 3em;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.overview-time {
+  text-align: start;
+  unicode-bidi: isolate;
+}
+
+#calendarToolbar {
+  padding-block: .75rem;
+}
+
+.calendar-view-select {
+  width: auto;
+  max-width: 100%;
+}
+
+.week-tools-menu {
+  position: absolute;
+  display: grid;
+  gap: .3rem;
+  inset-inline-start: 0;
+  top: calc(100% + .3rem);
+  width: max-content;
+  max-width: 65vw;
+  z-index: 35;
+  padding: .45rem;
+  background: var(--planner-panel);
+  border: 1px solid var(--planner-line);
+  border-radius: .75rem;
+  box-shadow: 0 8px 24px #02061724;
+}
+
+.week-tools-menu > button {
+  min-height: 2.5rem;
+}
+
+.weekly-scroll-container {
+  max-height: min(71dvh, 58rem);
+  overflow: auto;
+  border: 1px solid var(--planner-line);
+  border-radius: .8rem;
+}
+
+.weekly-matrix {
+  width: 100%;
+  min-width: 52rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: .8125rem;
+}
+
+.weekly-matrix th {
+  background: var(--planner-soft);
+  padding: .35rem .25rem;
+}
+
+.weekly-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.weekly-matrix thead th:first-child {
+  z-index: 4;
+}
+
+.weekly-matrix thead th[aria-current] {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.dark .weekly-matrix thead th[aria-current] {
+  background: #312e81;
+  color: #eef2ff;
+}
+
+.weekly-matrix tbody th {
+  z-index: 2;
+}
+
+.weekly-matrix td, .weekly-matrix th {
+  border-block-end: 1px solid var(--planner-line);
+  border-inline-end: 1px solid var(--planner-line);
+}
+
+.weekly-matrix td {
+  padding: .2rem;
+}
+
+.matrix-cell {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  width: 100%;
+  min-height: 2.5rem;
+  border-radius: .4rem;
+  padding: .2rem .35rem;
+  color: var(--planner-muted);
+  text-align: start;
+}
+
+.matrix-cell:hover, .matrix-cell:focus-visible, .matrix-filled {
+  background: var(--planner-soft);
+}
+
+.matrix-filled {
+  border-inline-start: 3px solid var(--tag-color);
+  font-weight: 700;
+  color: inherit;
+}
+
+.matrix-cell-title {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  max-height: 2.5em;
+  flex: 1;
+}
+
+.matrix-count {
+  font-size: .7rem;
+}
+
+.matrix-row-break .matrix-cell, .matrix-row-sleep .matrix-cell {
+  min-height: 1.9rem;
+}
+
+.dir-ltr,
+.weekly-matrix [dir="ltr"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.timeline-group {
+  border: 1px solid var(--planner-line);
+  border-radius: .7rem;
+  background: var(--planner-panel);
+  padding-inline: .65rem;
+  grid-column: 1 / -1;
+}
+
+.timeline-group > summary {
+  padding: .6rem 0;
+  cursor: pointer;
+  font-size: .8125rem;
+  color: var(--planner-muted);
+}
+
+.timeline-group > .block-element {
+  margin-block-end: .6rem;
+}
+
+#mobileBottomNav [aria-pressed="true"] {
+  color: #4f46e5;
+  background: var(--planner-soft);
+}
+
+.dark #mobileBottomNav [aria-pressed="true"] {
+  color: #c7d2fe;
+}
+
+html[dir="rtl"] :is(#prevWeekBtn, #nextWeekBtn) svg {
+  transform: scaleX(-1);
+}
+
+@media (min-width: 768px) {
+  .today-overview {
+    padding: .8rem 1rem;
+  }
+
+  #mobileBreaksBtn {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  #headerActionsToolbar:not(:has(#offlineStatusBadge:not(.hidden))) {
+    display: none;
+  }
+
+  #mobileBottomNav {
+    padding-bottom: max(.375rem, var(--sab));
+  }
+
+  #toast {
+    bottom: calc(4.5rem + var(--sab));
+    right: auto;
+    inset-inline: .75rem;
+    max-width: max-content;
+    z-index: 100;
+  }
+
+  #calendarToolbar > div {
+    gap: .55rem;
+    padding: .6rem;
+  }
+
+  .today-week-counter {
+    display: none;
+  }
+
+  #quickTaskForm, #confirmDialog > div {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+#toast {
+  z-index: 100;
+}
+
+#settingsTabPane-backup label:focus-within {
+  outline: 2px solid #6366f1;
+  outline-offset: 3px;
+}
+
+.active-block-current:focus-visible {
+  outline: 3px double currentColor !important;
+  outline-offset: 2px;
+}

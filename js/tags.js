@@ -15,12 +15,12 @@ function renderCustomTagsList() {
     item.innerHTML = `
       <div class="flex items-center gap-2">
         <span class="w-4 h-4 rounded-full border border-black/20" style="background-color: ${tag.color};"></span>
-        <span class="font-semibold text-slate-800 dark:text-slate-200">${escapeHtml(tag.name)}</span>
+        <span class="font-semibold text-slate-800 dark:text-slate-200">${escapeHtml(I18N.tagName(tag))}</span>
       </div>
       <div class="flex items-center gap-1">
-        <input type="color" value="${tag.color}" onchange="updateTagColor(${idx}, this.value)" class="w-6 h-6 rounded cursor-pointer border-0 p-0 bg-transparent" title="Color">
+        <input type="color" value="${tag.color}" onchange="updateTagColor(${idx}, this.value)" class="w-6 h-6 rounded cursor-pointer border-0 p-0 bg-transparent" title="${I18N.t('ui_tag_color')}">
         ${!isProtected ? `
-          <button onclick="deleteCustomTag(${idx})" class="p-1 text-slate-400 hover:text-rose-500 rounded" title="Delete">
+          <button onclick="deleteCustomTag(${idx})" class="p-1 text-slate-400 hover:text-rose-500 rounded" title="${I18N.t('ui_delete')}">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
         ` : `<span class="text-[10px] text-slate-400">${I18N.t('tags_general_pill')}</span>`}
@@ -40,7 +40,7 @@ function populateTagsDropdowns() {
     customTags.forEach(t => {
       const opt = document.createElement('option');
       opt.value = t.id;
-      opt.textContent = t.name;
+      opt.textContent = I18N.tagName(t);
       modalSelect.appendChild(opt);
     });
   }
@@ -52,7 +52,7 @@ function populateTagsDropdowns() {
     customTags.forEach(t => {
       const opt = document.createElement('option');
       opt.value = t.id;
-      opt.textContent = t.name;
+      opt.textContent = I18N.tagName(t);
       hubSelect.appendChild(opt);
     });
   }

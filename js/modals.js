@@ -2,20 +2,94 @@
    Modals, Dialogs & Backup Operations (Bilingual Support)
    ===================================================================== */
 
+const dialogStack = [];
+let blockEditDraft = null;
+
+function openPlannerDialog(id, onClose, focusId) {
+  const dialog = document.getElementById(id);
+  if (dialogStack.some(entry => entry.dialog === dialog)) return;
+  const opener = document.activeElement;
+  dialogStack.push({ dialog, onClose, opener });
+  dialog.classList.remove('hidden', 'opacity-0');
+  dialog.style.zIndex = String(60 + dialogStack.length);
+  const box = dialog.firstElementChild;
+  box.classList.remove('scale-95', 'translate-y-6');
+  box.classList.add('scale-100', 'translate-y-0');
+  updateDialogAccessibility();
+  (document.getElementById(focusId) || dialog).focus({ preventScroll: true });
+}
+
+function closePlannerDialog(id) {
+  const index = dialogStack.findIndex(entry => entry.dialog.id === id);
+  if (index < 0) return;
+  const [{ dialog, opener, returnFocus }] = dialogStack.splice(index, 1);
+  dialog.classList.add('hidden', 'opacity-0');
+  dialog.style.removeProperty('z-index');
+  updateDialogAccessibility();
+  if (index !== dialogStack.length) return;
+  const target = opener?.isConnected && opener.getClientRects().length ? opener : returnFocus?.();
+  (target?.getClientRects().length ? target : dialogStack.at(-1)?.dialog || document.getElementById('quickTodayTaskBtn'))?.focus({ preventScroll: true });
+}
+
+function updateDialogAccessibility() {
+  const top = dialogStack.at(-1)?.dialog;
+  document.body.classList.toggle('dialog-open', !!top);
+  for (const element of document.body.children) {
+    if (!element.matches('script, #toast')) {
+      element.inert = (!!top && element !== top) || (element.id === 'pomodoroFloatingBar' && element.classList.contains('opacity-0'));
+    }
+    if (element.hasAttribute('role') && element.getAttribute('role') === 'dialog') {
+      element.setAttribute('aria-modal', String(element === top));
+    }
+  }
+}
+
+function handlePlannerDialogKey(event) {
+  const top = dialogStack.at(-1);
+  if (!top) return false;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    top.onClose();
+  }
+  if (event.key === 'Tab') {
+    const controls = [...top.dialog.querySelectorAll('button, input, textarea, select, a[href], summary, [tabindex]')]
+      .filter(element => element.tabIndex >= 0 && !element.disabled && element.getClientRects().length &&
+        (element.type !== 'radio' || element.checked || !top.dialog.querySelector(`input[name="${element.name}"]:checked`)));
+    const current = controls.indexOf(document.activeElement);
+    if (!controls.length || current < 0 || (event.shiftKey ? current === 0 : current === controls.length - 1)) {
+      event.preventDefault();
+      (controls[event.shiftKey ? controls.length - 1 : 0] || top.dialog).focus();
+    }
+  }
+  return true;
+}
+
+function makeBlockEditDraft(block, meta) {
+  return {
+    base: JSON.parse(JSON.stringify(block)),
+    meta: { type: meta.type, startMin: meta.startMin, endMin: meta.endMin },
+    blockTasks: JSON.parse(JSON.stringify(block.blockTasks)),
+    taskOrder: [...block.taskOrder],
+    newTasks: [],
+    bankCompletion: new Map(sharedTasksBank.map(task => [task.id, !!task.completed]))
+  };
+}
+
 /* 1. Block Edit Modal */
 function openEditModal(weekKey, dayId, blockIndex) {
   activeModalTarget = { weekKey, dayId, blockIndex };
   const meta = getWeekSchedule(weekKey)[blockIndex];
   const block = getBlockData(weekKey, dayId, blockIndex);
+  blockEditDraft = makeBlockEditDraft(block, meta);
   const dayObj = DAYS_OF_WEEK.find(d => d.id === dayId);
 
-  document.getElementById('modalTimeRange').textContent = `${meta.startTimeStr} - ${meta.endTimeStr}`;
+  document.getElementById('modalTimeRange').textContent = formatTimeRange(meta);
   document.getElementById('modalDayPill').textContent = dayObj.name;
 
   if (meta.type === 'work') {
-    document.getElementById('modalBlockType').textContent = I18N.t('modal_block_work_desc', { cycle: meta.cycleNumber });
+    document.getElementById('modalBlockType').textContent = I18N.t('modal_block_work_desc', { cycle: meta.cycleNumber, mins: meta.durationMins });
   } else if (meta.type === 'break') {
-    document.getElementById('modalBlockType').textContent = I18N.t('modal_block_break_desc', { cycle: meta.cycleNumber });
+    document.getElementById('modalBlockType').textContent = I18N.t('modal_block_break_desc', { cycle: meta.cycleNumber, mins: meta.durationMins });
   } else if (meta.type === 'winddown') {
     document.getElementById('modalBlockType').textContent = I18N.t('block_type_winddown');
   } else if (meta.type === 'sleep') {
@@ -30,14 +104,11 @@ function openEditModal(weekKey, dayId, blockIndex) {
 
   renderModalBlockTasks();
 
-  const modal = document.getElementById('blockModal');
-  const box = document.getElementById('modalBox');
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    box.classList.remove('scale-95', 'translate-y-6');
-    box.classList.add('scale-100', 'translate-y-0');
-  }, 10);
+  openPlannerDialog('blockModal', closeEditModal);
+  const opener = dialogStack.at(-1);
+  if (opener?.dialog.id === 'blockModal') {
+    opener.returnFocus = () => document.getElementById(`edit-${dayId}-${blockIndex}`);
+  }
 
   if (window.lucide) window.lucide.createIcons();
 
@@ -47,45 +118,180 @@ function openEditModal(weekKey, dayId, blockIndex) {
 }
 
 function closeEditModal() {
-  if (typeof pomodoroCleanup === 'function') {
-    pomodoroCleanup();
+  if (!activeModalTarget) return;
+  activeModalTarget = null;
+  blockEditDraft = null;
+  closePlannerDialog('blockModal');
+  if (typeof pomodoroCleanup === 'function') pomodoroCleanup();
+}
+
+function saveBlockEdits(target, draft, fields) {
+  const { weekKey, dayId, blockIndex } = target;
+  const meta = getWeekSchedule(weekKey)[blockIndex];
+  if (!meta || Object.entries(draft.meta).some(([key, value]) => meta[key] !== value)) return false;
+  const block = getBlockData(weekKey, dayId, blockIndex);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const updates = {};
+  for (const [key, value] of Object.entries({ ...fields, taskOrder: draft.taskOrder })) {
+    if (same(value, draft.base[key])) continue;
+    if (!same(block[key], draft.base[key]) && !same(block[key], value)) return false;
+    updates[key] = value;
   }
 
-  const modal = document.getElementById('blockModal');
-  const box = document.getElementById('modalBox');
-  modal.classList.add('opacity-0');
-  box.classList.remove('scale-100', 'translate-y-0');
-  box.classList.add('scale-95', 'translate-y-6');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-    activeModalTarget = null;
-    if (typeof pomodoroUpdateFloatingBar === 'function') {
-      pomodoroUpdateFloatingBar();
+  const checklist = { ...block.blockTasks };
+  const newTasks = new Map(draft.newTasks.map(task => [task.id, task]));
+  const changedBankTasks = new Map(newTasks);
+  for (const [id, value] of Object.entries(draft.blockTasks)) {
+    const base = draft.base.blockTasks[id] || { assigned: false, completed: false };
+    const current = checklist[id] || { assigned: false, completed: false };
+    if (same(value, base)) continue;
+    if (!same(current, base) && !same(current, value)) return false;
+    const bankTask = newTasks.get(id) || sharedTasksBank.find(task => task.id === id);
+    if (!bankTask) return false;
+    if (value.assigned && !base.assigned && (bankTask.completed || isTaskAssignedToOtherActiveBlock(id, weekKey, dayId, blockIndex))) return false;
+    if (value.completed !== base.completed) {
+      const wasCompleted = draft.bankCompletion.get(id) ?? false;
+      if (!!bankTask.completed !== wasCompleted && !!bankTask.completed !== value.completed) return false;
+      changedBankTasks.set(id, { ...bankTask, completed: value.completed, completedAt: value.completed ? new Date().toISOString() : null });
     }
-  }, 200);
+    checklist[id] = value;
+  }
+
+  const blockChanged = Object.keys(updates).length > 0 || !same(checklist, block.blockTasks);
+  if (!blockChanged && !changedBankTasks.size) return true;
+  Object.assign(block, updates, { blockTasks: checklist });
+  for (const [id, task] of changedBankTasks) {
+    const index = sharedTasksBank.findIndex(entry => entry.id === id);
+    if (index < 0) sharedTasksBank.push(task);
+    else sharedTasksBank[index] = task;
+  }
+  if (blockChanged && isRecordedBlock(block)) recordWeekSchedule(weekKey);
+  const actions = [...changedBankTasks.values()].map(task => ({ type: 'upsert_task', key: task.id, data: task }));
+  if (blockChanged) actions.push({ type: 'upsert_block', key: `${weekKey}-${dayId}-${blockIndex}`, data: { ...target, block } });
+  PendingSyncManager.enqueueAll(actions);
+  if (blockChanged) saveAppData();
+  if (changedBankTasks.size) saveTasksBank();
+  return true;
 }
 
 function saveBlockModalChanges() {
-  if (!activeModalTarget) return;
-  const { weekKey, dayId, blockIndex } = activeModalTarget;
-  const block = getBlockData(weekKey, dayId, blockIndex);
-
-  const before = JSON.stringify(block);
-  block.title = document.getElementById('modalTitleInput').value.trim();
-  block.status = document.getElementById('modalStatusSelect').value;
-  block.tagId = document.getElementById('modalTagSelect').value;
-  block.notes = document.getElementById('modalNotesInput').value.trim();
-
-  if (JSON.stringify(block) !== before) {
-    saveAppData();
-    queueBlock(weekKey, dayId, blockIndex, block);
+  if (!blockEditDraft) return;
+  addQuickTaskFromBlock();
+  const fields = {
+    title: document.getElementById('modalTitleInput').value.trim(),
+    status: document.getElementById('modalStatusSelect').value,
+    tagId: document.getElementById('modalTagSelect').value,
+    notes: document.getElementById('modalNotesInput').value.trim()
+  };
+  if (!saveBlockEdits(activeModalTarget, blockEditDraft, fields)) {
+    showToast(I18N.t('edit_conflict'));
+    return;
   }
   renderCurrentView();
   closeEditModal();
   showToast(I18N.t('toast_block_saved'));
 }
 
+let quickTaskContext = null;
+
+function openQuickTask(taskId = null) {
+  const existing = taskId && sharedTasksBank.find(task => task.id === taskId && !task.completed);
+  if (taskId && !existing) return;
+
+  const today = getCurrentTime();
+  const week = getWeekKey();
+  const destinations = getTaskDestinations(today, week, existing ? 7 : 1);
+  const select = document.getElementById('quickTaskDestination');
+  select.replaceChildren(new Option(I18N.t('ui_bank_destination'), 'bank', true, true));
+  destinations.forEach(({ weekKey, dayId, meta }, index) => {
+    const day = DAYS_OF_WEEK.find(entry => entry.id === dayId);
+    const title = weeksData[weekKey]?.[dayId]?.[meta.blockIndex]?.title;
+    const label = `${day.name} ${formatCalendarDay(weekKey, dayId)} · ${formatTimeRange(meta, true)}`;
+    select.add(new Option(title ? `${label} · ${title}` : label, String(index)));
+  });
+  quickTaskContext = { taskId, destinations };
+  const titleInput = document.getElementById('quickTaskTitle');
+  const existingName = document.getElementById('quickTaskExistingName');
+  titleInput.value = '';
+  titleInput.required = !existing;
+  titleInput.disabled = !!existing;
+  document.getElementById('quickTaskTitleField').classList.toggle('hidden', !!existing);
+  existingName.textContent = existing?.title || '';
+  existingName.classList.toggle('hidden', !existing);
+  document.getElementById('quickTaskHeading').textContent = I18N.t(existing ? 'ui_schedule_task' : 'today_add_task');
+  document.getElementById('quickTaskSubmit').textContent = I18N.t(existing ? 'ui_schedule_task' : 'hub_add_task_btn');
+  document.getElementById('quickTaskError').classList.add('hidden');
+  openPlannerDialog('quickTaskModal', closeQuickTask, existing ? 'quickTaskDestination' : 'quickTaskTitle');
+  if (existing) dialogStack.at(-1).returnFocus = () => {
+    const row = [...document.getElementById('tasksHubListContainer').children].find(item => item.dataset.taskId === taskId);
+    return row?.querySelector('[data-schedule-task]') || document.getElementById('tasksHubSearch');
+  };
+}
+
+function closeQuickTask() {
+  quickTaskContext = null;
+  closePlannerDialog('quickTaskModal');
+}
+
+function submitQuickTask(event) {
+  event.preventDefault();
+  if (!quickTaskContext) return;
+  const { taskId, destinations } = quickTaskContext;
+  const value = document.getElementById('quickTaskDestination').value;
+  const title = document.getElementById('quickTaskTitle').value.trim();
+  if (!taskId && !title) {
+    const titleInput = document.getElementById('quickTaskTitle');
+    const error = document.getElementById('quickTaskError');
+    error.textContent = I18N.t('ui_required_title');
+    error.classList.remove('hidden');
+    titleInput.focus();
+    return;
+  }
+  const target = destinations[value];
+  const result = saveQuickTask(title, taskId, target);
+  if (result !== 'saved') {
+    const error = document.getElementById('quickTaskError');
+    error.textContent = I18N.t(result === 'choose' ? 'ui_choose_block' : 'ui_unavailable_block');
+    error.classList.remove('hidden');
+    return;
+  }
+  closeQuickTask();
+  showToast(I18N.t(target ? 'ui_task_scheduled' : 'toast_task_added'));
+}
+
+function saveQuickTask(title, taskId, destination) {
+  const existing = taskId && sharedTasksBank.find(task => task.id === taskId && !task.completed);
+  if (taskId && !existing) return 'unavailable';
+  if (!destination) {
+    if (taskId) return 'choose';
+    const task = createBankTask(title, 'misc');
+    sharedTasksBank.push(task);
+    PendingSyncManager.enqueue({ type: 'upsert_task', key: task.id, data: task });
+    saveTasksBank();
+    return 'saved';
+  }
+  const { weekKey, dayId, meta } = destination;
+  const target = { weekKey, dayId, blockIndex: meta.blockIndex };
+  if (isBlockTimePassed(weekKey, dayId, meta.blockIndex)) return 'unavailable';
+  const block = getBlockData(weekKey, dayId, meta.blockIndex);
+  const draft = makeBlockEditDraft(block, meta);
+  const task = existing || createBankTask(title, block.tagId);
+  if (!existing) draft.newTasks.push(task);
+  draft.blockTasks[task.id] = { assigned: true, completed: false };
+  if (!saveBlockEdits(target, draft, {})) return 'unavailable';
+  renderCurrentView();
+  return 'saved';
+}
+
 /* 1.5 Weekly Routine Repetition & Templates Modal Operations */
+function confirmWeekReplacement(weekKey, incoming, onAccept) {
+  const current = Object.values(weeksData[weekKey] || {}).reduce((count, day) =>
+    count + Object.values(day).filter(isRecordedBlock).length, 0);
+  showConfirmDialog(I18N.t('ui_replace_week_title'), I18N.t('ui_replace_week', {
+    week: formatWeekDates(weekKey), current, incoming
+  }), onAccept);
+}
+
 function copyPreviousWeekRoutine() {
   const currentWeekKey = getWeekKey(weekOffset);
   const prevWeekKey = getWeekKey(weekOffset - 1);
@@ -96,23 +302,11 @@ function copyPreviousWeekRoutine() {
     return;
   }
 
-  const currentSummary = getWeekDataSummary(currentWeekKey);
-
-  const executeCopy = () => {
+  confirmWeekReplacement(currentWeekKey, prevRoutine.totalBlocks, () => {
     applyRoutineToWeek(currentWeekKey, prevRoutine.blocksData);
     renderCurrentView();
     showToast(I18N.t('toast_prev_week_copied'));
-  };
-
-  if (currentSummary.count > 0) {
-    showConfirmDialog(
-      I18N.t('confirm_overwrite_copy_title'),
-      I18N.t('confirm_overwrite_copy_msg', { count: currentSummary.count }),
-      executeCopy
-    );
-  } else {
-    executeCopy();
-  }
+  });
 }
 
 function openTemplatesModal() {
@@ -120,35 +314,19 @@ function openTemplatesModal() {
   const currentSummary = getWeekDataSummary(currentWeekKey);
   const metaEl = document.getElementById('currentWeekTemplateMeta');
   if (metaEl) {
-    metaEl.textContent = `${currentSummary.count} blocks`;
+    metaEl.textContent = I18N.t('ui_block_count', { count: currentSummary.count });
   }
   const inputEl = document.getElementById('newTemplateNameInput');
   if (inputEl) inputEl.value = '';
 
   renderTemplatesList();
 
-  const modal = document.getElementById('templatesModal');
-  const box = document.getElementById('templatesModalBox');
-  if (!modal || !box) return;
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    box.classList.remove('scale-95', 'translate-y-6');
-    box.classList.add('scale-100', 'translate-y-0');
-  }, 10);
+  openPlannerDialog('templatesModal', closeTemplatesModal);
   if (window.lucide) window.lucide.createIcons();
 }
 
 function closeTemplatesModal() {
-  const modal = document.getElementById('templatesModal');
-  const box = document.getElementById('templatesModalBox');
-  if (!modal || !box) return;
-  modal.classList.add('opacity-0');
-  box.classList.remove('scale-100', 'translate-y-0');
-  box.classList.add('scale-95', 'translate-y-6');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-  }, 200);
+  closePlannerDialog('templatesModal');
 }
 
 function saveCurrentWeekAsTemplate() {
@@ -190,24 +368,13 @@ function applyTemplateToCurrentWeek(templateId) {
   if (!template) return;
 
   const currentWeekKey = getWeekKey(weekOffset);
-  const currentSummary = getWeekDataSummary(currentWeekKey);
-
-  const executeApply = () => {
+  const blocks = Object.values(template.blocksData).reduce((count, day) => count + Object.keys(day).length, 0);
+  confirmWeekReplacement(currentWeekKey, blocks, () => {
     applyRoutineToWeek(currentWeekKey, template.blocksData);
     renderCurrentView();
     closeTemplatesModal();
-    showToast(I18N.t('toast_template_applied', { name: escapeHtml(template.name) }));
-  };
-
-  if (currentSummary.count > 0) {
-    showConfirmDialog(
-      I18N.t('confirm_overwrite_template_title'),
-      I18N.t('confirm_overwrite_template_msg', { count: currentSummary.count, name: escapeHtml(template.name) }),
-      executeApply
-    );
-  } else {
-    executeApply();
-  }
+    showToast(I18N.t('toast_template_applied', { name: template.name }));
+  });
 }
 
 function promptDeleteTemplate(templateId) {
@@ -349,7 +516,7 @@ function renderTemplatesList() {
 
   container.innerHTML = '';
   if (countEl) {
-    countEl.textContent = `${weeklyTemplates.length} ${I18N.t('templates_btn').toLowerCase()}`;
+    countEl.textContent = `${I18N.digits(weeklyTemplates.length)} ${I18N.t('templates_btn')}`;
   }
 
   if (weeklyTemplates.length === 0) {
@@ -377,7 +544,7 @@ function renderTemplatesList() {
         tagsHtml += `
           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium" style="background-color: ${tag.color}1a; color: ${tag.color};">
             <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${tag.color}"></span>
-            <span>${escapeHtml(tag.name)}</span>
+            <span>${escapeHtml(I18N.tagName(tag))}</span>
           </span>
         `;
       });
@@ -422,26 +589,12 @@ function renderTemplatesList() {
 function openTasksHubModal() {
   renderTasksHubFilterTabs();
   renderTasksHubList();
-  const modal = document.getElementById('tasksHubModal');
-  const box = document.getElementById('tasksHubBox');
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    box.classList.remove('scale-95', 'translate-y-6');
-    box.classList.add('scale-100', 'translate-y-0');
-  }, 10);
+  openPlannerDialog('tasksHubModal', closeTasksHubModal);
   if (window.lucide) window.lucide.createIcons();
 }
 
 function closeTasksHubModal() {
-  const modal = document.getElementById('tasksHubModal');
-  const box = document.getElementById('tasksHubBox');
-  modal.classList.add('opacity-0');
-  box.classList.remove('scale-100', 'translate-y-0');
-  box.classList.add('scale-95', 'translate-y-6');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-  }, 200);
+  closePlannerDialog('tasksHubModal');
   if (activeModalTarget) {
     renderModalBlockTasks();
   }
@@ -459,28 +612,12 @@ function closeTagsModal() {
 
 /* 3.5 Keyboard Shortcuts Modal */
 function openShortcutsModal() {
-  const modal = document.getElementById('shortcutsModal');
-  const box = document.getElementById('shortcutsModalBox');
-  if (!modal || !box) return;
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    box.classList.remove('scale-95', 'translate-y-6');
-    box.classList.add('scale-100', 'translate-y-0');
-  }, 10);
+  openPlannerDialog('shortcutsModal', closeShortcutsModal);
   if (window.lucide) window.lucide.createIcons();
 }
 
 function closeShortcutsModal() {
-  const modal = document.getElementById('shortcutsModal');
-  const box = document.getElementById('shortcutsModalBox');
-  if (!modal || !box) return;
-  modal.classList.add('opacity-0');
-  box.classList.remove('scale-100', 'translate-y-0');
-  box.classList.add('scale-95', 'translate-y-6');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-  }, 200);
+  closePlannerDialog('shortcutsModal');
 }
 
 /* 4. Settings Modal */
@@ -576,6 +713,7 @@ function switchSettingsTab(tabName = 'preferences') {
 
 function openSettingsModal(defaultTab = 'preferences') {
   switchSettingsTab(defaultTab);
+  updateBackupRecoveryButton();
   const currentLang = (typeof AppSettings !== 'undefined') ? AppSettings.get('language') : I18N.currentLang;
   const currentCal = (typeof AppSettings !== 'undefined') ? AppSettings.get('calendarType') : 'gregorian';
   const currentTz = (typeof AppSettings !== 'undefined') ? AppSettings.get('timezone') : 'system';
@@ -655,28 +793,13 @@ function openSettingsModal(defaultTab = 'preferences') {
 
   renderCustomTagsList();
 
-  const modal = document.getElementById('settingsModal');
-  const box = document.getElementById('settingsModalBox');
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    box.classList.remove('scale-95', 'translate-y-6');
-    box.classList.add('scale-100', 'translate-y-0');
-  }, 10);
+  openPlannerDialog('settingsModal', closeSettingsModal);
 
   if (window.lucide) window.lucide.createIcons();
 }
 
 function closeSettingsModal() {
-  const modal = document.getElementById('settingsModal');
-  const box = document.getElementById('settingsModalBox');
-  if (!modal || !box) return;
-  modal.classList.add('opacity-0');
-  box.classList.remove('scale-100', 'translate-y-0');
-  box.classList.add('scale-95', 'translate-y-6');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-  }, 200);
+  closePlannerDialog('settingsModal');
 }
 
 function validateTimezoneIdentifier(tz) {
@@ -939,18 +1062,12 @@ function showConfirmDialog(title, message, onAccept) {
   document.getElementById('confirmMessage').textContent = message;
   pendingConfirmAction = onAccept;
 
-  const dialog = document.getElementById('confirmDialog');
-  dialog.classList.remove('hidden');
-  setTimeout(() => dialog.classList.remove('opacity-0'), 10);
+  openPlannerDialog('confirmDialog', closeConfirmDialog, 'confirmCancelBtn');
 }
 
 function closeConfirmDialog() {
-  const dialog = document.getElementById('confirmDialog');
-  dialog.classList.add('opacity-0');
-  setTimeout(() => {
-    dialog.classList.add('hidden');
-    pendingConfirmAction = null;
-  }, 200);
+  pendingConfirmAction = null;
+  closePlannerDialog('confirmDialog');
 }
 
 /* 6. Backup, Export & Import */
@@ -1052,7 +1169,10 @@ function applyFullBackupPayload(parsed) {
     showToast(I18N.t('backup_invalid'));
     return false;
   }
-  recordRecovery({ reason: 'before-backup-restore', snapshot: getFullBackupPayload(false) });
+  if (!recordRecovery({ reason: 'before-backup-restore', snapshot: getFullBackupPayload(false) })) {
+    showToast(I18N.t('ui_recovery_failed'));
+    return false;
+  }
   if (Array.isArray(parsed.recovery) && parsed.recovery.length) {
     recordRecovery({ reason: 'imported-recovery', entries: parsed.recovery });
   }
@@ -1082,39 +1202,88 @@ function applyFullBackupPayload(parsed) {
   renderDayTabs();
   renderCurrentView();
   updateLiveIranTicker();
+  updateBackupRecoveryButton();
   showToast(I18N.t('toast_backup_restored'));
   return true;
 }
 
-function exportToJson() {
-  const payload = getFullBackupPayload();
-  const jsonStr = JSON.stringify(payload, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
+function downloadBackup(payload, filename) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `timeblocking-weekly-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast(I18N.t('toast_backup_downloaded'));
+}
+
+function exportToJson() {
+  downloadBackup(getFullBackupPayload(), `timeblocking-weekly-backup-${new Date().toISOString().slice(0, 10)}.json`);
+}
+
+function readPreviousBackup() {
+  return readRecovery().findLast(entry => entry.reason === 'before-backup-restore' && entry.snapshot)?.snapshot;
+}
+
+function updateBackupRecoveryButton() {
+  const button = document.getElementById('downloadPreviousBackupBtn');
+  if (button) button.hidden = !readPreviousBackup();
+}
+
+function downloadPreviousBackup() {
+  const snapshot = readPreviousBackup();
+  if (!snapshot) {
+    showToast(I18N.t('ui_no_recovery'));
+    return;
+  }
+  downloadBackup(snapshot, 'timeblocking-before-restore.json');
+}
+
+function previewBackupRestore(parsed, onRestore) {
+  if (!validateCalendarBackup(parsed)) {
+    showToast(I18N.t('backup_invalid'));
+    return false;
+  }
+  const countWeeks = data => Object.values(data).filter(week =>
+    Object.values(week).some(day => Object.values(day).some(isRecordedBlock))).length;
+  const summary = I18N.t('ui_restore_summary', {
+    currentWeeks: countWeeks(weeksData),
+    currentTasks: sharedTasksBank.length,
+    currentTemplates: weeklyTemplates.length,
+    weeks: countWeeks(parsed.weeksData),
+    tasks: (parsed.sharedTasksBank || sharedTasksBank).length,
+    templates: (parsed.weeklyTemplates || weeklyTemplates).length
+  });
+  const connection = SupabaseSync.isConfigured ? ' ' + I18N.t('ui_restore_cloud') : '';
+  showConfirmDialog(I18N.t('ui_restore_title'), summary + connection, () => {
+    if (applyFullBackupPayload(parsed)) onRestore?.();
+  });
+  return true;
 }
 
 function copyJsonToClipboard() {
   const payload = getFullBackupPayload();
   const jsonStr = JSON.stringify(payload);
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(jsonStr).then(() => showToast(I18N.t('toast_backup_copied'))).catch(() => copyBackupFallback(jsonStr));
+    return;
+  }
+  copyBackupFallback(jsonStr);
+}
+
+function copyBackupFallback(jsonStr) {
   const el = document.createElement('textarea');
   el.value = jsonStr;
-  document.body.appendChild(el);
+  (dialogStack.at(-1)?.dialog || document.body).appendChild(el);
   el.select();
   try {
-    document.execCommand('copy');
+    if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
     showToast(I18N.t('toast_backup_copied'));
   } catch (e) {
-    showToast('Error copying to clipboard.');
+    showToast(I18N.t('ui_clipboard_error'));
   }
-  document.body.removeChild(el);
+  el.remove();
 }
 
 function importFromJson(e) {
@@ -1125,9 +1294,9 @@ function importFromJson(e) {
   reader.onload = (event) => {
     try {
       const parsed = JSON.parse(event.target.result);
-      applyFullBackupPayload(parsed);
+      previewBackupRestore(parsed);
     } catch (err) {
-      showToast('Error reading JSON file.');
+      showToast(I18N.t('ui_invalid_json'));
     }
   };
   reader.readAsText(file);
@@ -1135,26 +1304,12 @@ function importFromJson(e) {
 }
 
 function openPasteBackupModal() {
-  const modal = document.getElementById('pasteBackupModal');
-  const box = document.getElementById('pasteBackupBox');
   document.getElementById('pasteBackupTextarea').value = '';
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    box.classList.remove('scale-95', 'translate-y-6');
-    box.classList.add('scale-100', 'translate-y-0');
-  }, 10);
+  openPlannerDialog('pasteBackupModal', closePasteBackupModal);
 }
 
 function closePasteBackupModal() {
-  const modal = document.getElementById('pasteBackupModal');
-  const box = document.getElementById('pasteBackupBox');
-  modal.classList.add('opacity-0');
-  box.classList.remove('scale-100', 'translate-y-0');
-  box.classList.add('scale-95', 'translate-y-6');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-  }, 200);
+  closePlannerDialog('pasteBackupModal');
 }
 
 function applyPastedBackup() {
@@ -1162,15 +1317,15 @@ function applyPastedBackup() {
   if (!text) return;
   try {
     const parsed = JSON.parse(text);
-    if (applyFullBackupPayload(parsed)) {
-      closePasteBackupModal();
-    }
+    previewBackupRestore(parsed, closePasteBackupModal);
   } catch (e) {
-    showToast('Invalid JSON code.');
+    showToast(I18N.t('ui_invalid_json'));
   }
 }
 
 /* 7. Utilities & Toast */
+let toastTimeout;
+
 function showToast(msg) {
   const toast = document.getElementById('toast');
   const toastMsg = document.getElementById('toastMsg');
@@ -1178,9 +1333,11 @@ function showToast(msg) {
   toastMsg.textContent = msg;
   toast.classList.remove('opacity-0', 'translate-y-12', 'pointer-events-none');
   toast.classList.add('opacity-100', 'translate-y-0');
-  setTimeout(() => {
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => {
     toast.classList.add('opacity-0', 'translate-y-12', 'pointer-events-none');
     toast.classList.remove('opacity-100', 'translate-y-0');
+    toastMsg.textContent = '';
   }, 2500);
 }
 

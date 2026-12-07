@@ -133,15 +133,16 @@ const TimeInsights = {
 
     const adherenceRate = totalAwakeBlocks > 0
       ? Math.round((completedAwakeBlocks / totalAwakeBlocks) * 100)
-      : 0;
+      : null;
 
     const taskCompletionRate = totalAssignedTasks > 0
       ? Math.round((completedAssignedTasks / totalAssignedTasks) * 100)
-      : 0;
+      : null;
 
     return {
       period,
       weeksCount: weekKeys.length,
+      scheduledWorkMinutes, completedWorkMinutes,
       scheduledWorkHours: (scheduledWorkMinutes / 60).toFixed(1),
       completedWorkHours: (completedWorkMinutes / 60).toFixed(1),
       loggedPomodoroHours: (loggedPomodoroMinutes / 60).toFixed(1),
@@ -162,16 +163,20 @@ const TimeInsights = {
     if (!container) return;
 
     const stats = this.getStats(this.currentPeriod);
-    const isFa = typeof I18N !== 'undefined' && I18N.currentLang === 'fa';
+    const number = value => I18N.digits(value);
+    const percentage = value => value === null ? '—' : number(value) + (I18N.currentLang === 'fa' ? '٪' : '%');
+    const time = (minutes, hours) => minutes <= 90
+      ? `${number(minutes)} ${I18N.t('mins_short')}`
+      : `${number(hours)} ${I18N.t('insights_hours_short')}`;
 
     // Period switcher pills
     const periodPillsHtml = `
       <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs w-full sm:w-auto font-medium">
-        <button id="insightsFilterWeekBtn" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg transition ${this.currentPeriod === 'week' ? 'bg-indigo-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}">
-          ${I18N.t('insights_period_week')}
+        <button id="insightsFilterWeekBtn" aria-pressed="${this.currentPeriod === 'week'}" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg transition ${this.currentPeriod === 'week' ? 'bg-indigo-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}">
+          ${I18N.t('ui_insights_period_week')}
         </button>
-        <button id="insightsFilterMonthBtn" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg transition ${this.currentPeriod === 'month' ? 'bg-indigo-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}">
-          ${I18N.t('insights_period_month')}
+        <button id="insightsFilterMonthBtn" aria-pressed="${this.currentPeriod === 'month'}" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg transition ${this.currentPeriod === 'month' ? 'bg-indigo-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}">
+          ${I18N.t('ui_insights_period_month')}
         </button>
       </div>
     `;
@@ -186,11 +191,10 @@ const TimeInsights = {
             <i data-lucide="zap" class="w-4 h-4"></i>
           </div>
           <div class="mt-2 flex items-baseline gap-1.5">
-            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${stats.completedWorkHours}</span>
-            <span class="text-xs text-slate-500 dark:text-slate-400">${I18N.t('insights_hours_short')}</span>
+            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${time(stats.completedWorkMinutes, stats.completedWorkHours)}</span>
           </div>
           <p class="text-[10px] text-slate-400 mt-1">
-            ${I18N.t('insights_scheduled_total', { hours: stats.scheduledWorkHours })}
+            ${I18N.t('ui_insights_planned', { time: time(stats.scheduledWorkMinutes, stats.scheduledWorkHours) })}
           </p>
         </div>
 
@@ -201,10 +205,10 @@ const TimeInsights = {
             <i data-lucide="target" class="w-4 h-4"></i>
           </div>
           <div class="mt-2 flex items-baseline gap-1.5">
-            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${stats.adherenceRate}%</span>
+            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${percentage(stats.adherenceRate)}</span>
           </div>
           <p class="text-[10px] text-slate-400 mt-1">
-            ${I18N.t('insights_blocks_ratio', { done: stats.completedAwakeBlocks, total: stats.totalAwakeBlocks })}
+            ${stats.adherenceRate === null ? I18N.t('ui_insights_no_data') : `${number(stats.completedAwakeBlocks)} ${I18N.t('ui_insights_adherence_basis', { total: stats.totalAwakeBlocks })}`}
           </p>
         </div>
 
@@ -215,11 +219,10 @@ const TimeInsights = {
             <span class="text-sm">🍅</span>
           </div>
           <div class="mt-2 flex items-baseline gap-1.5">
-            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${stats.loggedPomodoroHours}</span>
-            <span class="text-xs text-slate-500 dark:text-slate-400">${I18N.t('insights_hours_short')}</span>
+            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${time(stats.loggedPomodoroMinutes, stats.loggedPomodoroHours)}</span>
           </div>
           <p class="text-[10px] text-slate-400 mt-1">
-            ${I18N.t('insights_pomodoro_mins', { mins: stats.loggedPomodoroMinutes })}
+            ${I18N.t('ui_insights_logged')}
           </p>
         </div>
 
@@ -230,10 +233,10 @@ const TimeInsights = {
             <i data-lucide="check-check" class="w-4 h-4"></i>
           </div>
           <div class="mt-2 flex items-baseline gap-1.5">
-            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${stats.taskCompletionRate}%</span>
+            <span class="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white">${percentage(stats.taskCompletionRate)}</span>
           </div>
           <p class="text-[10px] text-slate-400 mt-1">
-            ${I18N.t('insights_tasks_ratio', { done: stats.completedAssignedTasks, total: stats.totalAssignedTasks })}
+            ${stats.taskCompletionRate === null ? I18N.t('ui_insights_no_tasks') : I18N.t('insights_tasks_ratio', { done: stats.completedAssignedTasks, total: stats.totalAssignedTasks })}
           </p>
         </div>
       </div>
@@ -245,8 +248,8 @@ const TimeInsights = {
       distributionBarSegments = stats.tagBreakdown.map(item => `
         <div
           class="h-full transition-all duration-300 relative group cursor-pointer"
-          style="width: ${item.percentage}%; background-color: ${item.tag.color};"
-          title="${escapeHtml(item.tag.name)}: ${item.percentage}% (${item.hours}h)"
+          style="width: ${percentage(item.percentage)}; background-color: ${item.tag.color};"
+          title="${escapeHtml(I18N.tagName(item.tag))}: ${percentage(item.percentage)} (${number(item.hours)}h)"
         ></div>
       `).join('');
     } else {
@@ -261,14 +264,14 @@ const TimeInsights = {
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="w-3.5 h-3.5 rounded-lg flex-shrink-0 shadow-xs" style="background-color: ${item.tag.color}"></span>
             <div class="min-w-0">
-              <span class="font-semibold text-slate-900 dark:text-white truncate block">${escapeHtml(item.tag.name)}</span>
-              <span class="text-[10px] text-slate-400">${item.blocksCount} ${I18N.t('insights_cycles')} • ${I18N.t('insights_completed_hours', { hours: (item.completedMinutes / 60).toFixed(1) })}</span>
+              <span class="font-semibold text-slate-900 dark:text-white truncate block">${escapeHtml(I18N.tagName(item.tag))}</span>
+              <span class="text-[10px] text-slate-400">${number(item.blocksCount)} ${I18N.t('insights_cycles')} • ${I18N.t('insights_completed_hours', { hours: number((item.completedMinutes / 60).toFixed(1)) })}</span>
             </div>
           </div>
           <div class="text-right flex items-center gap-3 flex-shrink-0">
             <div class="text-right">
-              <span class="font-mono font-bold text-slate-800 dark:text-slate-100">${item.hours} ${I18N.t('insights_hours_short')}</span>
-              <span class="block text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">${item.percentage}%</span>
+              <span class="font-mono font-bold text-slate-800 dark:text-slate-100">${number(item.hours)} ${I18N.t('insights_hours_short')}</span>
+              <span class="block text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">${percentage(item.percentage)}</span>
             </div>
           </div>
         </div>
@@ -304,7 +307,7 @@ const TimeInsights = {
               <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-500"></i>
               <span class="text-xs font-bold text-slate-800 dark:text-slate-200">${I18N.t('insights_distribution_title')}</span>
             </div>
-            <span class="text-[11px] text-slate-400 font-mono">${(stats.totalTaggedMinutes / 60).toFixed(1)} ${I18N.t('insights_hours_short')} ${I18N.t('insights_total_tracked')}</span>
+            <span class="text-[11px] text-slate-400 font-mono">${number((stats.totalTaggedMinutes / 60).toFixed(1))} ${I18N.t('insights_hours_short')} ${I18N.t('ui_insights_plan_total')}</span>
           </div>
 
           <!-- Multi-Color Distribution Bar -->
@@ -318,26 +321,18 @@ const TimeInsights = {
           </div>
         </div>
 
-        <!-- Habit & Consistency Insight Banner -->
-        <div class="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/40 flex items-start gap-3">
-          <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm shadow-indigo-600/30">
-            <i data-lucide="sparkles" class="w-4 h-4"></i>
-          </div>
-          <div class="min-w-0 flex-1 text-xs">
-            <h5 class="font-bold text-indigo-950 dark:text-indigo-200">${I18N.t('insights_tip_title')}</h5>
-            <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-              ${stats.adherenceRate >= 70 ? I18N.t('insights_tip_high') : I18N.t('insights_tip_encouragement')}
-            </p>
-          </div>
-        </div>
       </div>
     `;
 
     // Wire up filter buttons
     const weekBtn = document.getElementById('insightsFilterWeekBtn');
     const monthBtn = document.getElementById('insightsFilterMonthBtn');
-    if (weekBtn) weekBtn.onclick = () => this.setPeriod('week');
-    if (monthBtn) monthBtn.onclick = () => this.setPeriod('month');
+    for (const [button, period] of [[weekBtn, 'week'], [monthBtn, 'month']]) {
+      button.onclick = () => {
+        this.setPeriod(period);
+        document.getElementById(button.id)?.focus({ preventScroll: true });
+      };
+    }
 
     if (window.lucide && lucide.createIcons) {
       lucide.createIcons();
@@ -347,26 +342,10 @@ const TimeInsights = {
 
 function openInsightsModal() {
   TimeInsights.render();
-  const modal = document.getElementById('insightsModal');
-  const box = document.getElementById('insightsModalBox');
-  if (!modal || !box) return;
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    box.classList.remove('scale-95', 'translate-y-6');
-    box.classList.add('scale-100', 'translate-y-0');
-  }, 10);
+  openPlannerDialog('insightsModal', closeInsightsModal);
   if (window.lucide && lucide.createIcons) lucide.createIcons();
 }
 
 function closeInsightsModal() {
-  const modal = document.getElementById('insightsModal');
-  const box = document.getElementById('insightsModalBox');
-  if (!modal || !box) return;
-  modal.classList.add('opacity-0');
-  box.classList.remove('scale-100', 'translate-y-0');
-  box.classList.add('scale-95', 'translate-y-6');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-  }, 200);
+  closePlannerDialog('insightsModal');
 }

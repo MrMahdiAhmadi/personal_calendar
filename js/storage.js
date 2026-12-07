@@ -157,7 +157,7 @@ function recordRecovery(entry) {
   const previous = readRecovery();
   const entries = entry.reason === 'before-cloud-download'
     ? previous.filter(item => item.reason !== entry.reason) : previous;
-  SafeStorage.setItem(CONFIG.RECOVERY_KEY, JSON.stringify([...entries, entry]));
+  return SafeStorage.setItem(CONFIG.RECOVERY_KEY, JSON.stringify([...entries, entry]));
 }
 
 function restorePausesCloud() {
@@ -866,37 +866,18 @@ function getBlockData(weekKey, dayId, blockIndex) {
 }
 
 function updateCompletionCounters() {
-  const curWeekKey = getWeekKey(weekOffset);
-  ensureWeekStructure(curWeekKey);
-
-  let dayCompleted = 0;
-  let weekCompleted = 0;
-
-  // Count only awake blocks (work + winddown) for realistic goal setting
-  const metadataList = getWeekSchedule(curWeekKey);
-  const awakeBlocks = metadataList.filter(meta => meta.type === 'work' || meta.type === 'winddown');
-  const awakeBlockIndices = new Set(awakeBlocks.map(meta => meta.blockIndex));
-  const awakeCountPerDay = awakeBlockIndices.size;
-  const totalAwakeWeek = awakeCountPerDay * 7;
-
-  DAYS_OF_WEEK.forEach(d => {
-    metadataList.forEach(meta => {
-      if (awakeBlockIndices.has(meta.blockIndex)) {
-        const item = weeksData[curWeekKey][d.id][meta.blockIndex];
-        if (item && item.status === 'completed') {
-          weekCompleted++;
-          if (d.id === selectedDayId) {
-            dayCompleted++;
-          }
-        }
-      }
-    });
-  });
-
+  const current = getCurrentTime();
+  const weekKey = getWeekKey();
+  const workBlocks = getWeekSchedule(weekKey).filter(meta => meta.type === 'work');
+  const weekData = weeksData[weekKey] || {};
+  const completed = dayId => workBlocks.filter(meta => weekData[dayId]?.[meta.blockIndex]?.status === 'completed').length;
   const dayCounter = document.getElementById('dayCompletedCounter');
   const weekCounter = document.getElementById('weekCompletedCounter');
-  if (dayCounter) dayCounter.textContent = `${dayCompleted} / ${awakeCountPerDay}`;
-  if (weekCounter) weekCounter.textContent = `${weekCompleted} / ${totalAwakeWeek}`;
+  if (dayCounter) dayCounter.textContent = I18N.digits(`${completed(current.todayDayId)} / ${workBlocks.length}`);
+  if (weekCounter) {
+    const weekCompleted = DAYS_OF_WEEK.reduce((sum, day) => sum + completed(day.id), 0);
+    weekCounter.textContent = I18N.digits(`${weekCompleted} / ${workBlocks.length * 7}`);
+  }
 }
 
 function getTagById(tagId) {

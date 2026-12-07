@@ -491,15 +491,13 @@ function pomodoroUpdateModePills() {
  * Formats total minutes as "1h 15m" or "45m" (hiding hours if 0).
  */
 function pomodoroFormatFocusTime(totalMinutes) {
-  if (!totalMinutes || totalMinutes <= 0) return '0m';
-  const hours = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
-  if (hours > 0 && mins > 0) {
-    return `${hours}h ${mins}m`;
-  } else if (hours > 0) {
-    return `${hours}h`;
-  }
-  return `${mins}m`;
+  const total = Math.max(0, totalMinutes || 0);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  const parts = [];
+  if (hours) parts.push(`${I18N.digits(hours)} ${I18N.t('insights_hours_short')}`);
+  if (minutes || !hours) parts.push(`${I18N.digits(minutes)} ${I18N.t('mins_short')}`);
+  return parts.join(' ');
 }
 
 /**
@@ -512,7 +510,7 @@ function pomodoroUpdateDisplay() {
   const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   const displayEl = document.getElementById('pomodoroDisplay');
   if (displayEl) {
-    displayEl.textContent = timeStr;
+    displayEl.textContent = I18N.digits(timeStr);
   }
 
   // 2. Progress Bar
@@ -587,7 +585,7 @@ function pomodoroUpdateDisplay() {
     dotsEl.innerHTML = dotsHtml;
 
     if (ratioEl) {
-      ratioEl.textContent = `(${filledInCycle} of ${cycleLimit})`;
+      ratioEl.textContent = I18N.t('ui_session_ratio', { done: filledInCycle, total: cycleLimit });
     }
   }
 
@@ -605,6 +603,7 @@ function pomodoroUpdateFloatingBar() {
 
   // Show floating bar if timer is running or paused
   const shouldShow = pomodoroState.isRunning || pomodoroState.isPaused;
+  bar.inert = !shouldShow || !!dialogStack.length;
   if (!shouldShow) {
     bar.classList.add('translate-y-24', 'opacity-0', 'pointer-events-none');
     bar.classList.remove('translate-y-0', 'opacity-100');
@@ -620,7 +619,7 @@ function pomodoroUpdateFloatingBar() {
   const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   const timeEl = document.getElementById('pomodoroFloatingTime');
   if (timeEl) {
-    timeEl.textContent = timeStr;
+    timeEl.textContent = I18N.digits(timeStr);
   }
 
   // Progress Bar
@@ -659,7 +658,7 @@ function pomodoroUpdateFloatingBar() {
     const { weekKey, dayId, blockIndex } = pomodoroState.activeTarget;
     const block = getBlockData(weekKey, dayId, blockIndex);
     const meta = getWeekSchedule(weekKey)[blockIndex];
-    const title = (block && block.title) || (meta ? getDefaultBlockTitle(meta) : 'Focus Block');
+    const title = (block && block.title) || (meta ? getDefaultBlockTitle(meta) : I18N.t('block_type_work'));
     targetTitleEl.textContent = title;
   }
 

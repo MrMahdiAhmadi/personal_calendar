@@ -2,7 +2,7 @@
 <html lang="en" dir="ltr" class="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>24-Hour Time Blocking Planner</title>
 
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -60,8 +60,9 @@
           </div>
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <h1 class="text-sm sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate" data-i18n="app_title">
-                24-Hour Time Blocking Planner
+              <h1 class="text-sm sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                <span class="md:hidden" data-i18n="ui_short_title">Planner</span>
+                <span class="hidden md:inline" data-i18n="app_title">24-Hour Time Blocking Planner</span>
               </h1>
               <span id="headerTimezoneBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex-shrink-0">
                 Timezone: --
@@ -82,7 +83,7 @@
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
               </span>
-              <span id="iranLiveTime">--:--:--</span>
+              <span id="iranLiveTime" dir="ltr">--:--:--</span>
             </div>
             <div class="hidden sm:block w-px h-3.5 bg-slate-300 dark:bg-slate-700 mx-2"></div>
             <div class="hidden sm:block text-[11px] text-slate-600 dark:text-slate-300 font-medium" id="iranLiveDate" data-i18n="live_time_fetching">
@@ -104,6 +105,12 @@
           <button id="mobileSettingsBtn" onclick="openSettingsModal('preferences')" title="Settings" data-i18n-title="settings_btn" class="md:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition min-w-[38px] min-h-[38px] flex items-center justify-center">
             <i data-lucide="settings" class="w-4 h-4"></i>
           </button>
+
+          <!-- Theme Toggle -->
+          <button id="themeToggleBtn" title="Toggle Color Theme" data-i18n-title="theme_btn" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition min-w-[38px] min-h-[38px] flex items-center justify-center">
+            <i data-lucide="sun" class="w-4 h-4 text-amber-500 hidden dark:block"></i>
+            <i data-lucide="moon" class="w-4 h-4 text-indigo-600 block dark:hidden"></i>
+          </button>
         </div>
       </div>
 
@@ -116,13 +123,13 @@
         </div>
 
         <!-- Task Bank Hub Button -->
-        <button id="openTasksHubBtn" title="Manage Task Bank" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition min-h-[38px]">
+        <button id="openTasksHubBtn" data-i18n-title="tasks_hub_btn" title="Manage Task Bank" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition min-h-[38px]">
           <i data-lucide="check-square" class="w-3.5 h-3.5 text-indigo-500"></i>
           <span data-i18n="tasks_hub_btn">Task Bank</span>
         </button>
 
         <!-- Time Insights Button -->
-        <button id="openInsightsBtn" title="Time Insights & Analytics" data-i18n-title="insights_btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 text-xs font-semibold transition min-h-[38px]">
+        <button id="openInsightsBtn" title="Time Insights & Analytics" data-i18n-title="insights_btn" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 text-xs font-semibold transition min-h-[38px]">
           <i data-lucide="pie-chart" class="w-3.5 h-3.5 text-violet-500"></i>
           <span data-i18n="insights_btn">Time Insights</span>
         </button>
@@ -134,10 +141,10 @@
         </button>
 
         <!-- Cloud Sync Badge (Clicking opens Cloud Settings tab) -->
-        <div id="supabaseStatusBadge" onclick="openSettingsModal('cloud')" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 cursor-pointer hover:opacity-80 transition min-h-[38px]" title="Supabase Cloud Connection">
+        <button type="button" id="supabaseStatusBadge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 cursor-pointer hover:opacity-80 transition min-h-[38px]" title="Supabase Cloud Connection">
           <span class="status-indicator-dot bg-amber-500"></span>
           <span data-i18n="cloud_local">Local Storage</span>
-        </div>
+        </button>
 
         <div class="hidden lg:block w-px h-5 bg-slate-200 dark:bg-slate-800 mx-0.5"></div>
 
@@ -151,18 +158,41 @@
           <i data-lucide="settings" class="w-4 h-4"></i>
         </button>
 
-        <!-- Theme Toggle -->
-        <button id="themeToggleBtn" title="Toggle Color Theme" data-i18n-title="theme_btn" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition min-w-[38px] min-h-[38px] flex items-center justify-center">
-          <i data-lucide="sun" class="w-4 h-4 text-amber-500 hidden dark:block"></i>
-          <i data-lucide="moon" class="w-4 h-4 text-indigo-600 block dark:hidden"></i>
-        </button>
+
       </div>
 
     </div>
   </header>
 
+  <section id="todayOverview" class="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 lg:px-8 pt-4" aria-labelledby="todayOverviewHeading">
+    <div class="today-overview">
+      <div class="today-overview-header">
+        <h2 id="todayOverviewHeading" class="font-bold text-base sm:text-lg" data-i18n="nav_today">Today</h2>
+        <button id="quickTodayTaskBtn" type="button" class="planner-primary" data-i18n="today_add_task">Add task today</button>
+      </div>
+      <div class="today-overview-main">
+        <div class="min-w-0">
+          <p class="overview-label" data-i18n="active_now_badge">Now</p>
+          <div id="activeBlockBadge" class="min-w-0"></div>
+        </div>
+        <div class="min-w-0">
+          <p class="overview-label" data-i18n="ui_next_block">Next</p>
+          <div id="nextBlockBadge" class="min-w-0"></div>
+        </div>
+      </div>
+      <div class="today-overview-footer">
+        <button id="todayActiveAction" type="button" class="planner-secondary" hidden></button>
+        <div class="text-xs text-slate-600 dark:text-slate-300">
+          <span data-i18n="ui_done_blocks">Work blocks done</span>
+          <b id="dayCompletedCounter" dir="ltr">0 / 8</b>
+          <span class="today-week-counter"> · <span data-i18n="nav_week">Week</span> <b id="weekCompletedCounter" dir="ltr">0 / 56</b></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Navigation Toolbar -->
-  <section class="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 lg:px-8 pt-4">
+  <section id="calendarToolbar" class="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 lg:px-8 pt-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm flex flex-col gap-3">
       
       <!-- Top Row: Week Navigator & View Modes -->
@@ -182,11 +212,9 @@
           <button id="todayWeekBtn" class="text-xs px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition" data-i18n="this_week_btn">
             This Week
           </button>
-          <button id="quickTodayTaskBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-indigo-300 text-indigo-700 dark:border-indigo-700 dark:text-indigo-300 text-xs font-semibold" data-i18n="today_add_task">Add task today</button>
-
-          <div class="w-px h-4 bg-slate-200 dark:bg-slate-800 mx-0.5 hidden sm:block"></div>
-
-          <!-- Smart Routine Actions: Copy Previous Week & Templates -->
+          <details id="weekTools" class="relative">
+            <summary class="planner-secondary cursor-pointer" data-i18n="ui_week_tools">Week tools</summary>
+            <div class="week-tools-menu">
           <button id="copyPrevWeekBtn" class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/50 dark:hover:bg-violet-900/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 text-xs font-semibold transition" title="Copy routine from previous week" data-i18n-title="copy_prev_week_title">
             <i data-lucide="copy-check" class="w-3.5 h-3.5 text-violet-500"></i>
             <span data-i18n="copy_prev_week_btn">Copy From Last Week</span>
@@ -195,55 +223,21 @@
             <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i>
             <span data-i18n="templates_btn">Templates</span>
           </button>
+              <button id="mobileBreaksBtn" type="button" class="planner-secondary" data-i18n="hide_breaks_btn">Hide Breaks</button>
+            </div>
+          </details>
         </div>
 
-        <!-- View Switcher -->
-        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
-          <button id="viewWeeklyMatrixBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all font-medium">
-            <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
-            <span data-i18n="view_weekly_matrix">Weekly Matrix</span>
-          </button>
-          <button id="viewDailyVerticalBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all font-medium">
-            <i data-lucide="list" class="w-3.5 h-3.5"></i>
-            <span data-i18n="view_daily_vertical">Daily (Vertical)</span>
-          </button>
-          <button id="viewDailyHorizontalBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all font-medium">
-            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
-            <span data-i18n="view_daily_horizontal">Daily (Horizontal)</span>
-          </button>
-        </div>
+        <select id="calendarViewSelect" data-i18n-label="ui_display" class="planner-field calendar-view-select">
+          <option value="weekly" data-i18n="nav_week">Week</option>
+          <option value="daily-vertical" data-i18n="view_daily_vertical">Daily (Vertical)</option>
+          <option value="daily-horizontal" data-i18n="view_daily_horizontal">Daily (Horizontal)</option>
+        </select>
       </div>
 
       <!-- Bottom Row: Day Tabs (Saturday to Friday) -->
       <div id="dayTabsContainer" class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
         <!-- Injected dynamically: 7 days buttons -->
-      </div>
-    </div>
-  </section>
-
-  <!-- Live Active Block Status Banner -->
-  <section class="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 lg:px-8 py-3">
-    <div class="bg-gradient-to-r from-indigo-500/10 via-purple-500/5 to-transparent dark:from-indigo-950/40 dark:via-purple-950/20 border border-indigo-200/50 dark:border-indigo-800/50 rounded-2xl p-3 sm:p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-      <div class="flex items-center gap-3">
-        <span class="p-2 rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-600/30">
-          <i data-lucide="activity" class="w-4 h-4"></i>
-        </span>
-        <div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold" data-i18n="active_block_label">Active Block</div>
-          <div id="activeBlockBadge" class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 mt-0.5" data-i18n="calculating_time">
-            Calculating time...
-          </div>
-        </div>
-      </div>
-
-      <!-- Quick stats -->
-      <div class="flex items-center gap-3">
-        <div class="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-          <span data-i18n="completed_today">Today:</span> <span id="dayCompletedCounter" class="font-bold text-emerald-600 dark:text-emerald-400">0 / 24</span>
-        </div>
-        <div class="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-          <span data-i18n="completed_week">This Week:</span> <span id="weekCompletedCounter" class="font-bold text-indigo-600 dark:text-indigo-400">0 / 168</span>
-        </div>
       </div>
     </div>
   </section>
@@ -254,7 +248,7 @@
   </main>
 
   <!-- 1. Edit Block Details Modal -->
-  <div id="blockModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="blockModal" role="dialog" aria-labelledby="modalTimeRange" tabindex="-1" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-lg lg:max-w-4xl shadow-2xl p-4 sm:p-6 transform transition-transform translate-y-6 sm:translate-y-0 sm:scale-95 duration-200 max-h-[92vh] sm:max-h-[90vh] overflow-y-auto" id="modalBox">
       <!-- Sheet Pull Bar Indicator on Mobile -->
       <div class="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3"></div>
@@ -262,12 +256,12 @@
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div>
           <div class="flex items-center gap-2">
-            <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white" id="modalTimeRange">00:00 - 01:30</h3>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white" id="modalTimeRange" dir="ltr">00:00 - 01:30</h3>
             <span id="modalDayPill" class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 font-semibold"></span>
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" id="modalBlockType">90-Minute Focus Block</p>
         </div>
-        <button id="closeModalBtn" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
+        <button id="closeModalBtn" aria-label="Close" data-i18n-label="ui_close" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -279,7 +273,7 @@
           <!-- Title Input -->
           <div>
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5" data-i18n="modal_title_label">Block Title / Focus Goal</label>
-            <input type="text" id="modalTitleInput" placeholder="e.g., Sprint review, reading..." data-i18n-placeholder="modal_title_placeholder" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+            <input type="text" id="modalTitleInput" data-i18n-label="modal_title_label" dir="auto" placeholder="e.g., Sprint review, reading..." data-i18n-placeholder="modal_title_placeholder" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
           </div>
 
           <!-- Tag & Status Selection Row -->
@@ -289,13 +283,13 @@
                 <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300" data-i18n="modal_tag_label">Category Tag</label>
                 <button type="button" id="openTagsMgrFromModal" class="text-[11px] text-indigo-500 hover:underline" data-i18n="modal_tag_config">Configure Tags</button>
               </div>
-              <select id="modalTagSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <select id="modalTagSelect" data-i18n-label="modal_tag_label" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <!-- Dynamically populated from custom tags list -->
               </select>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5" data-i18n="modal_status_label">Status</label>
-              <select id="modalStatusSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <select id="modalStatusSelect" data-i18n-label="modal_status_label" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <option value="pending" data-i18n="modal_opt_pending">Planned ⚪</option>
                 <option value="in-progress" data-i18n="modal_opt_inprogress">In Progress ⏳</option>
                 <option value="completed" data-i18n="modal_opt_completed">Completed ✅</option>
@@ -321,7 +315,7 @@
 
             <!-- Quick Add Task To Tag Bank directly from block -->
             <div class="flex gap-2 mb-3">
-              <input type="text" id="modalQuickNewTaskInput" placeholder="Add new task for this tag..." data-i18n-placeholder="modal_quick_task_ph" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <input type="text" id="modalQuickNewTaskInput" data-i18n-label="ui_task_title" dir="auto" placeholder="Add new task for this tag..." data-i18n-placeholder="modal_quick_task_ph" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
               <button type="button" id="modalQuickAddTaskBtn" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition flex items-center gap-1">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                 <span data-i18n="modal_add_btn">Add</span>
@@ -338,7 +332,7 @@
           <!-- Notes -->
           <div>
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5" data-i18n="modal_notes_label">Notes & Output</label>
-            <textarea id="modalNotesInput" rows="3" placeholder="Log key outcomes, links, or takeaways..." data-i18n-placeholder="modal_notes_placeholder" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            <textarea id="modalNotesInput" data-i18n-label="modal_notes_label" dir="auto" rows="3" placeholder="Log key outcomes, links, or takeaways..." data-i18n-placeholder="modal_notes_placeholder" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
           </div>
 
           <!-- Pomodoro Section -->
@@ -384,7 +378,7 @@
               <div id="pomodoroLongBreakCalendarHint" class="hidden text-center text-[11px] text-emerald-600 dark:text-emerald-400 font-medium"></div>
 
               <!-- Countdown Display -->
-              <div id="pomodoroDisplay" class="font-mono text-4xl font-bold text-center tracking-tight text-slate-900 dark:text-white py-1">
+              <div id="pomodoroDisplay" dir="ltr" class="font-mono text-4xl font-bold text-center tracking-tight text-slate-900 dark:text-white py-1">
                 25:00
               </div>
 
@@ -403,7 +397,7 @@
                   <i data-lucide="pause" class="w-3.5 h-3.5"></i>
                   <span data-i18n="pomodoro_pause">Pause</span>
                 </button>
-                <button type="button" id="pomodoroResetBtn" class="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-medium transition min-h-[40px]" title="Reset">
+                <button type="button" id="pomodoroResetBtn" data-i18n-title="pomodoro_reset" class="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-medium transition min-h-[40px]" title="Reset">
                   <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                   <span data-i18n="pomodoro_reset">Reset</span>
                 </button>
@@ -438,7 +432,7 @@
   </div>
 
   <!-- 2. Central Shared Task Hub Modal -->
-  <div id="tasksHubModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="tasksHubModal" role="dialog" aria-labelledby="tasksHubHeading" tabindex="-1" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-2xl shadow-2xl p-4 sm:p-6 transform transition-transform translate-y-6 sm:translate-y-0 sm:scale-95 duration-200 max-h-[92vh] sm:max-h-[90vh] flex flex-col" id="tasksHubBox">
       <!-- Sheet Pull Bar Indicator on Mobile -->
       <div class="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3"></div>
@@ -450,11 +444,11 @@
             <i data-lucide="check-square" class="w-4 h-4"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="hub_modal_title">Shared Task Bank by Category</h3>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="hub_modal_title" id="tasksHubHeading">Shared Task Bank by Category</h3>
             <p class="text-[11px] text-slate-400" data-i18n="hub_modal_sub">Category tasks are accessible in all blocks tagged with it</p>
           </div>
         </div>
-        <button id="closeTasksHubBtn" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
+        <button id="closeTasksHubBtn" aria-label="Close" data-i18n-label="ui_close" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -470,16 +464,18 @@
         <!-- Add New Task Form -->
         <div class="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 flex-shrink-0">
           <div class="flex flex-col sm:flex-row gap-2">
-            <select id="tasksHubTargetTagSelect" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <select id="tasksHubTargetTagSelect" data-i18n-label="ui_category" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
               <!-- Options populated dynamically -->
             </select>
-            <input type="text" id="tasksHubNewTaskTitle" placeholder="New task title for this category..." data-i18n-placeholder="hub_new_task_ph" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <input type="text" id="tasksHubNewTaskTitle" data-i18n-label="ui_task_title" dir="auto" placeholder="New task title for this category..." data-i18n-placeholder="hub_new_task_ph" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
             <button id="tasksHubAddNewTaskBtn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1 flex-shrink-0 min-h-[38px]">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               <span data-i18n="hub_add_task_btn">Add Task</span>
             </button>
           </div>
         </div>
+
+        <input id="tasksHubSearch" type="search" data-i18n-label="ui_search_tasks" data-i18n-placeholder="ui_search_tasks" placeholder="Search tasks" class="planner-field">
 
         <!-- Task List Header & Count -->
         <div class="flex items-center justify-between text-xs text-slate-500 flex-shrink-0">
@@ -502,8 +498,28 @@
   </div>
 
 
+  <div id="quickTaskModal" role="dialog" aria-labelledby="quickTaskHeading" tabindex="-1" class="fixed inset-0 hidden opacity-0 flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-sm">
+    <form id="quickTaskForm" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-md p-4 sm:p-6 shadow-2xl space-y-4">
+      <h2 id="quickTaskHeading" class="text-lg font-bold" data-i18n="today_add_task">Add task today</h2>
+      <label id="quickTaskTitleField" class="block space-y-1">
+        <span class="text-sm font-medium" data-i18n="ui_task_title">Task title</span>
+        <input id="quickTaskTitle" required type="text" dir="auto" class="planner-field">
+      </label>
+      <p id="quickTaskExistingName" class="hidden text-sm font-medium break-words" dir="auto"></p>
+      <label class="block space-y-1">
+        <span class="text-sm font-medium" data-i18n="ui_destination">Destination</span>
+        <select id="quickTaskDestination" class="planner-field"></select>
+      </label>
+      <p id="quickTaskError" role="alert" class="hidden text-sm text-rose-700 dark:text-rose-300"></p>
+      <div class="flex justify-end gap-2">
+        <button id="quickTaskCancel" type="button" class="planner-secondary" data-i18n="modal_cancel">Cancel</button>
+        <button id="quickTaskSubmit" type="submit" class="planner-primary" data-i18n="hub_add_task_btn">Add Task</button>
+      </div>
+    </form>
+  </div>
+
   <!-- 5. Text Backup Paste Modal -->
-  <div id="pasteBackupModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="pasteBackupModal" role="dialog" aria-labelledby="pasteBackupHeading" tabindex="-1" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-lg shadow-2xl p-4 sm:p-6 transform transition-transform translate-y-6 sm:translate-y-0 sm:scale-95 duration-200 max-h-[92vh] sm:max-h-[90vh] overflow-y-auto" id="pasteBackupBox">
       <!-- Sheet Pull Bar Indicator on Mobile -->
       <div class="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3"></div>
@@ -511,25 +527,25 @@
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div class="flex items-center gap-2">
           <i data-lucide="clipboard-paste" class="w-5 h-5 text-amber-500"></i>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="paste_modal_title">Paste Backup (JSON)</h3>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="paste_modal_title" id="pasteBackupHeading">Paste Backup (JSON)</h3>
         </div>
-        <button id="closePasteBackupBtn" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
+        <button id="closePasteBackupBtn" aria-label="Close" data-i18n-label="ui_close" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
       <div class="mt-4">
-        <p class="text-xs text-slate-500 dark:text-slate-400 mb-2" data-i18n="paste_modal_sub">Paste your exported JSON payload below to instantly restore all schedules and tasks:</p>
-        <textarea id="pasteBackupTextarea" rows="6" placeholder="{ ... }" class="w-full px-3 py-2 font-mono text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-2" data-i18n="ui_paste_help">Paste your exported JSON payload below to instantly restore all schedules and tasks:</p>
+        <textarea id="pasteBackupTextarea" data-i18n-label="paste_modal_title" dir="ltr" rows="6" placeholder="{ ... }" class="w-full px-3 py-2 font-mono text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
       </div>
       <div class="mt-4 flex items-center justify-end gap-2">
         <button id="cancelPasteBackupBtn" class="px-4 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[40px]" data-i18n="modal_cancel">Cancel</button>
-        <button id="applyPasteBackupBtn" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 min-h-[40px]" data-i18n="paste_apply_btn">Apply Data</button>
+        <button id="applyPasteBackupBtn" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 min-h-[40px]" data-i18n="ui_preview">Preview restore</button>
       </div>
     </div>
   </div>
 
   <!-- 6. Confirmation Dialog (Higher z-index to appear on top of other modals) -->
-  <div id="confirmDialog" class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="confirmDialog" aria-describedby="confirmMessage" role="dialog" aria-labelledby="confirmTitle" tabindex="-1" class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-sm shadow-2xl p-5 text-center">
       <div id="confirmIconBox" class="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-3">
         <i data-lucide="alert-triangle" class="w-6 h-6"></i>
@@ -544,7 +560,7 @@
   </div>
 
   <!-- Settings Modal (Consolidated Unified Experience) -->
-  <div id="settingsModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="settingsModal" role="dialog" aria-labelledby="settingsHeading" tabindex="-1" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-xl shadow-2xl p-4 sm:p-6 transform transition-transform translate-y-6 sm:translate-y-0 sm:scale-95 duration-200 max-h-[92vh] sm:max-h-[90vh] flex flex-col" id="settingsModalBox">
       <!-- Sheet Pull Bar Indicator on Mobile -->
       <div class="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3"></div>
@@ -556,11 +572,11 @@
             <i data-lucide="settings" class="w-4 h-4"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="settings_title">Settings</h3>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="settings_title" id="settingsHeading">Settings</h3>
             <p class="text-[11px] text-slate-400">System, Cloud, Data & Categories</p>
           </div>
         </div>
-        <button id="closeSettingsModalBtn" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
+        <button id="closeSettingsModalBtn" aria-label="Close" data-i18n-label="ui_close" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -728,13 +744,14 @@
 
         <!-- TAB 3: Backup & Data Maintenance Panel -->
         <div id="settingsTabPane-backup" class="hidden space-y-4">
+          <button id="downloadPreviousBackupBtn" type="button" hidden class="planner-secondary" data-i18n="ui_recovery_download">Download previous backup</button>
+
           <!-- Backup actions -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button id="exportJsonBtn" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-left transition flex items-center gap-2.5">
               <i data-lucide="download" class="w-4 h-4 text-indigo-500"></i>
               <div>
                 <span class="text-xs font-bold text-slate-800 dark:text-slate-200 block" data-i18n="backup_export_json">Download Backup (JSON)</span>
-                <span class="text-[10px] text-slate-400">Save full data to disk</span>
               </div>
             </button>
 
@@ -742,7 +759,6 @@
               <i data-lucide="copy" class="w-4 h-4 text-blue-500"></i>
               <div>
                 <span class="text-xs font-bold text-slate-800 dark:text-slate-200 block" data-i18n="backup_copy_json">Copy Data to Clipboard</span>
-                <span class="text-[10px] text-slate-400">Instant text clipboard backup</span>
               </div>
             </button>
 
@@ -750,16 +766,14 @@
               <i data-lucide="upload" class="w-4 h-4 text-emerald-500"></i>
               <div>
                 <span class="text-xs font-bold text-slate-800 dark:text-slate-200 block" data-i18n="backup_import_json">Upload Backup (JSON)</span>
-                <span class="text-[10px] text-slate-400">Restore from local JSON file</span>
               </div>
-              <input type="file" id="importJsonInput" accept=".json" class="hidden">
+              <input type="file" id="importJsonInput" accept=".json" class="sr-only">
             </label>
 
             <button id="pasteJsonBtn" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-left transition flex items-center gap-2.5">
               <i data-lucide="clipboard-paste" class="w-4 h-4 text-amber-500"></i>
               <div>
                 <span class="text-xs font-bold text-slate-800 dark:text-slate-200 block" data-i18n="backup_paste_json">Paste Backup Text</span>
-                <span class="text-[10px] text-slate-400">Paste raw exported payload</span>
               </div>
             </button>
           </div>
@@ -800,7 +814,7 @@
             <span class="text-xs font-semibold text-slate-700 dark:text-slate-200" data-i18n="tags_new_label">Create New Tag:</span>
             <div class="flex gap-2">
               <input type="text" id="newTagNameInput" placeholder="Tag name (e.g., Reading, Fitness)" data-i18n-placeholder="tags_name_ph" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-              <input type="color" id="newTagColorPicker" value="#6366f1" class="w-10 h-9 rounded-lg cursor-pointer border-0 p-0 bg-transparent flex-shrink-0" title="Select color">
+              <input type="color" id="newTagColorPicker" data-i18n-title="ui_tag_color" value="#6366f1" class="w-10 h-9 rounded-lg cursor-pointer border-0 p-0 bg-transparent flex-shrink-0" title="Select color">
               <button id="addNewTagBtn" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition min-h-[38px]" data-i18n="tags_save_btn">
                 Save
               </button>
@@ -826,7 +840,7 @@
   </div>
 
   <!-- 10. Time Insights Modal -->
-  <div id="insightsModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="insightsModal" role="dialog" aria-labelledby="insightsHeading" tabindex="-1" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-3xl shadow-2xl p-4 sm:p-6 transform transition-transform translate-y-6 sm:translate-y-0 sm:scale-95 duration-200 max-h-[92vh] sm:max-h-[90vh] flex flex-col" id="insightsModalBox">
       <!-- Sheet Pull Bar Indicator on Mobile -->
       <div class="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3"></div>
@@ -838,11 +852,11 @@
             <i data-lucide="pie-chart" class="w-4 h-4"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="insights_modal_title">Time Insights & Analytics</h3>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="insights_modal_title" id="insightsHeading">Time Insights & Analytics</h3>
             <p class="text-[11px] text-slate-400" data-i18n="insights_modal_sub">Review deep work hours, category distribution, and schedule adherence</p>
           </div>
         </div>
-        <button id="closeInsightsModalBtn" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
+        <button id="closeInsightsModalBtn" aria-label="Close" data-i18n-label="ui_close" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -862,7 +876,7 @@
   </div>
 
   <!-- Mobile Bottom Navigation (Ergonomic Thumb-Zone for < md screens) -->
-  <nav id="mobileBottomNav" aria-label="Mobile Navigation" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 px-2 py-1.5 shadow-lg shadow-slate-950/10 transition-colors">
+  <nav id="mobileBottomNav" aria-label="Mobile Navigation" data-i18n-label="ui_navigation" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 px-2 py-1.5 shadow-lg shadow-slate-950/10 transition-colors">
     <div class="max-w-md mx-auto grid grid-cols-4 gap-1">
       <!-- 1. Today View -->
       <button id="mobileNavToday" class="flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 active:scale-95 transition min-h-[46px]">
@@ -891,16 +905,16 @@
   </nav>
 
   <!-- Keyboard Shortcuts Modal (Desktop) -->
-  <div id="shortcutsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="shortcutsModal" role="dialog" aria-labelledby="shortcutsHeading" tabindex="-1" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md shadow-2xl p-5 transform transition-transform scale-95 duration-200" id="shortcutsModalBox">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
             <i data-lucide="keyboard" class="w-4 h-4"></i>
           </div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="shortcuts_modal_title">Keyboard Shortcuts</h3>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="shortcuts_modal_title" id="shortcutsHeading">Keyboard Shortcuts</h3>
         </div>
-        <button id="closeShortcutsModalBtn" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
+        <button id="closeShortcutsModalBtn" aria-label="Close" data-i18n-label="ui_close" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -950,7 +964,7 @@
   </div>
 
   <!-- 7. Persistent Floating Pomodoro Timer Bar (Bottom Floating Dock) -->
-  <aside id="pomodoroFloatingBar" aria-label="Active Pomodoro Timer" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-40 transform translate-y-24 opacity-0 pointer-events-none transition-all duration-300 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-xl shadow-slate-900/10 dark:shadow-slate-950/40 p-3 flex flex-col gap-2 cursor-pointer select-none">
+  <aside id="pomodoroFloatingBar" inert data-i18n-label="pomodoro_section_title" aria-label="Active Pomodoro Timer" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-40 transform translate-y-24 opacity-0 pointer-events-none transition-all duration-300 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-xl shadow-slate-900/10 dark:shadow-slate-950/40 p-3 flex flex-col gap-2 cursor-pointer select-none">
     <!-- Top Row: Mode badge, Target Block Title & Open Action -->
     <div class="flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -970,18 +984,18 @@
     <!-- Middle Row: Time Countdown & Controls -->
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <span id="pomodoroFloatingTime" class="font-mono text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+        <span id="pomodoroFloatingTime" dir="ltr" class="font-mono text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
           25:00
         </span>
       </div>
       <div class="flex items-center gap-1.5 flex-shrink-0">
-        <button type="button" id="pomodoroFloatingPlayBtn" class="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition min-w-[34px] min-h-[34px] flex items-center justify-center shadow-sm shadow-indigo-600/30" title="Start / Resume">
+        <button type="button" id="pomodoroFloatingPlayBtn" data-i18n-title="pomodoro_resume" class="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition min-w-[34px] min-h-[34px] flex items-center justify-center shadow-sm shadow-indigo-600/30" title="Start / Resume">
           <i data-lucide="play" class="w-4 h-4 fill-current"></i>
         </button>
-        <button type="button" id="pomodoroFloatingPauseBtn" class="hidden p-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white transition min-w-[34px] min-h-[34px] flex items-center justify-center shadow-sm shadow-amber-500/30" title="Pause">
+        <button type="button" id="pomodoroFloatingPauseBtn" data-i18n-title="pomodoro_pause" class="hidden p-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white transition min-w-[34px] min-h-[34px] flex items-center justify-center shadow-sm shadow-amber-500/30" title="Pause">
           <i data-lucide="pause" class="w-4 h-4 fill-current"></i>
         </button>
-        <button type="button" id="pomodoroFloatingResetBtn" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition min-w-[34px] min-h-[34px] flex items-center justify-center" title="Reset">
+        <button type="button" id="pomodoroFloatingResetBtn" data-i18n-title="pomodoro_reset" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition min-w-[34px] min-h-[34px] flex items-center justify-center" title="Reset">
           <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
         </button>
       </div>
@@ -994,13 +1008,13 @@
   </aside>
 
   <!-- 8. Toast Notification -->
-  <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-12 opacity-0 pointer-events-none transition-all duration-300 bg-slate-900 text-white dark:bg-white dark:text-slate-950 px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2">
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-6 right-6 z-50 transform translate-y-12 opacity-0 pointer-events-none transition-all duration-300 bg-slate-900 text-white dark:bg-white dark:text-slate-950 px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2">
     <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 dark:text-emerald-600"></i>
-    <span id="toastMsg">Operation successful</span>
+    <span id="toastMsg"></span>
   </div>
 
   <!-- 9. Weekly Routine Templates Modal -->
-  <div id="templatesModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
+  <div id="templatesModal" role="dialog" aria-labelledby="templatesHeading" tabindex="-1" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200">
     <div class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-xl shadow-2xl p-4 sm:p-6 transform transition-transform translate-y-6 sm:translate-y-0 sm:scale-95 duration-200 max-h-[92vh] sm:max-h-[90vh] flex flex-col" id="templatesModalBox">
       <!-- Sheet Pull Bar Indicator on Mobile -->
       <div class="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3"></div>
@@ -1012,11 +1026,11 @@
             <i data-lucide="layers" class="w-4 h-4"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="templates_modal_title">Weekly Routine Templates</h3>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white" data-i18n="templates_modal_title" id="templatesHeading">Weekly Routine Templates</h3>
             <p class="text-[11px] text-slate-400" data-i18n="templates_modal_sub">Save and reuse full weekly structures for work, study, or travel</p>
           </div>
         </div>
-        <button id="closeTemplatesModalBtn" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
+        <button id="closeTemplatesModalBtn" aria-label="Close" data-i18n-label="ui_close" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition min-w-[36px] min-h-[36px] flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
