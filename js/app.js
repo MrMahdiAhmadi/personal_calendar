@@ -7,12 +7,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (typeof AppSettings !== 'undefined' && AppSettings.load) {
     AppSettings.load();
     if (typeof generateScheduleDefinition === 'function') {
-      SCHEDULE_METADATA = generateScheduleDefinition(
-        AppSettings.get('workBlockMins'),
-        AppSettings.get('breakBlockMins'),
-        AppSettings.get('bedtime'),
-        AppSettings.get('wakeTime')
-      );
+      SCHEDULE_METADATA = generateScheduleDefinition();
     }
   }
 
@@ -71,7 +66,11 @@ window.addEventListener('DOMContentLoaded', () => {
       badge.title = 'Syncing...';
     } else {
       badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 cursor-pointer hover:opacity-80 transition';
-      badge.innerHTML = `<span class="status-indicator-dot bg-amber-500"></span><span>${I18N.t(({ error: 'cloud_error', conflict: 'cloud_conflict', paused: 'cloud_restore_paused', 'device-access': 'cloud_device_access' })[status] || 'cloud_local')}</span>`;
+      const key = {
+        error: 'cloud_error', conflict: 'cloud_conflict', paused: 'cloud_restore_paused',
+        'device-access': 'cloud_device_access', 'activity-schema': 'cloud_error'
+      }[status] || 'cloud_local';
+      badge.innerHTML = `<span class="status-indicator-dot bg-amber-500"></span><span>${I18N.t(key)}</span>`;
       badge.title = 'Local Storage Mode';
     }
   });
@@ -159,30 +158,9 @@ window.addEventListener('DOMContentLoaded', () => {
   if (saveSettingsBtn) saveSettingsBtn.addEventListener('click', saveSettingsModalChanges);
 
   // Block duration and sleep time live calculation listeners inside settings modal
-  const workBlockInput = document.getElementById('settingsWorkBlockInput');
-  const breakBlockInput = document.getElementById('settingsBreakBlockInput');
-  const bedtimeInput = document.getElementById('settingsBedtimeInput');
-  const wakeTimeInput = document.getElementById('settingsWakeTimeInput');
-
-  if (workBlockInput) {
-    workBlockInput.addEventListener('input', () => {
-      if (typeof updateSettingsCyclesHelper === 'function') updateSettingsCyclesHelper();
-    });
-  }
-  if (bedtimeInput) {
-    bedtimeInput.addEventListener('input', () => {
-      if (typeof updateSettingsCyclesHelper === 'function') updateSettingsCyclesHelper();
-    });
-  }
-  if (wakeTimeInput) {
-    wakeTimeInput.addEventListener('input', () => {
-      if (typeof updateSettingsCyclesHelper === 'function') updateSettingsCyclesHelper();
-    });
-  }
-  if (breakBlockInput) {
-    breakBlockInput.addEventListener('input', () => {
-      if (typeof updateSettingsCyclesHelper === 'function') updateSettingsCyclesHelper();
-    });
+  for (const id of ['settingsWorkBlockInput', 'settingsBreakBlockInput', 'settingsBedtimeInput',
+    'settingsWakeTimeInput', 'settingsBeforeSleepInput', 'settingsAfterWakeInput']) {
+    document.getElementById(id)?.addEventListener('input', updateSettingsCyclesHelper);
   }
 
   // Timezone radio listeners inside settings modal
@@ -314,7 +292,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   // 9. Quick task addition in Block Modal
-  document.getElementById('modalQuickAddTaskBtn').addEventListener('click', addQuickTaskFromBlock);
+  document.getElementById('modalQuickAddTaskBtn').addEventListener('click', () => addQuickTaskFromBlock());
   document.getElementById('modalQuickNewTaskInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
@@ -322,8 +300,8 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  document.getElementById('modalTagSelect').addEventListener('change', () => {
-    renderModalBlockTasks();
+  document.getElementById('modalAddActivity').addEventListener('change', event => {
+    addBlockActivity(event.target.value);
   });
 
   // 10. Toggle Hide/Show Breaks

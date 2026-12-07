@@ -98,15 +98,20 @@ function renderWeeklyMatrixView(container, weekKey) {
       </th>
       ${DAYS_OF_WEEK.map(day => {
         const block = getBlockData(weekKey, day.id, meta.blockIndex);
-        const tag = getTagById(block.tagId);
+        const tags = getBlockTagIds(block).map(getTagById);
         const assigned = Object.entries(block.blockTasks).filter(([, task]) => task.assigned);
         const title = getBlockDisplayTitle(block);
         const done = assigned.filter(([, task]) => task.completed).length;
         const status = I18N.t('status_' + (block.status || 'pending').replace('-', ''));
-        const label = `${day.name}, ${formatTimeRange(meta, true)}, ${title || getDefaultBlockTitle(meta)}, ${status}`;
+        const activities = tags.length > 1 ? tags.map(tag => I18N.tagName(tag)).join(' · ') : '';
+        const subtitle = activities !== title ? activities : '';
+        const label = [day.name, formatTimeRange(meta, true), title || getDefaultBlockTitle(meta), subtitle, status].filter(Boolean).join(', ');
         return `<td>
-          <button type="button" id="edit-${day.id}-${meta.blockIndex}" data-day="${day.id}" data-index="${meta.blockIndex}" aria-label="${escapeHtml(label)}" class="block-element matrix-cell ${title ? 'matrix-filled' : ''}" style="--tag-color:${tag.color}">
-            <span class="matrix-cell-title" dir="auto">${escapeHtml(title) || I18N.t(meta.type === 'work' ? 'ui_empty_block' : 'block_type_' + meta.type)}</span>
+          <button type="button" id="edit-${day.id}-${meta.blockIndex}" data-day="${day.id}" data-index="${meta.blockIndex}" aria-label="${escapeHtml(label)}" class="block-element matrix-cell ${title ? 'matrix-filled' : ''}" style="--tag-color:${tags[0].color}">
+            <span class="matrix-cell-text">
+              <span class="matrix-cell-title" dir="auto">${escapeHtml(title) || I18N.t(meta.type === 'work' ? 'ui_empty_block' : 'block_type_' + meta.type)}</span>
+              ${subtitle ? `<span class="matrix-cell-activities" dir="auto">${escapeHtml(subtitle)}</span>` : ''}
+            </span>
             ${block.status === 'pending' ? '' : getStatusMiniIcon(block.status)}
             ${assigned.length ? `<span class="matrix-count" dir="ltr">${I18N.digits(`${done}/${assigned.length}`)}</span>` : ''}
           </button>
@@ -173,13 +178,16 @@ function renderDailyVerticalView(container, weekKey, dayId) {
   getWeekSchedule(weekKey).forEach(meta => {
     const isWork = meta.type === 'work';
     const isSleep = meta.type === 'sleep';
-    const isWinddown = meta.type === 'winddown';
+    const isWakeup = meta.type === 'wakeup';
+    const isSleepRoutine = isWakeup || meta.type === 'winddown';
     const isBreak = meta.type === 'break';
 
     if (hideBreaks && isBreak) return;
 
     const block = getBlockData(weekKey, dayId, meta.blockIndex);
-    const tag = getTagById(block.tagId);
+    const tagIds = getBlockTagIds(block);
+    const tag = getTagById(tagIds[0]);
+    const activityTags = renderBlockActivityTags(tagIds);
 
     const assignedTaskIds = Object.keys(block.blockTasks || {}).filter(k => block.blockTasks[k].assigned);
     const doneTaskIds = assignedTaskIds.filter(k => block.blockTasks[k].completed);
@@ -229,6 +237,7 @@ function renderDailyVerticalView(container, weekKey, dayId) {
           <p class="text-xs text-indigo-200/70 mt-1">
             ${escapeHtml(block.notes) || I18N.t('sleep_desc')}
           </p>
+          ${tagIds.some(id => id !== 'misc') ? activityTags : ''}
         </div>
 
         <div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-t-0 border-indigo-900/40 pt-2 sm:pt-0">
@@ -245,7 +254,7 @@ function renderDailyVerticalView(container, weekKey, dayId) {
       return;
     }
 
-    if (isWinddown) {
+    if (isSleepRoutine) {
       card.className = `block-element relative flex flex-col md:flex-row items-start md:items-center justify-between p-3.5 sm:p-4 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 transition-all duration-200 hover:shadow-md gap-3 sm:gap-4`;
       if (isRtl) {
         card.style.borderRight = '4px solid #f59e0b';
@@ -258,7 +267,7 @@ function renderDailyVerticalView(container, weekKey, dayId) {
       card.innerHTML = `
         <div class="flex items-center gap-2.5 sm:gap-3 w-full md:w-auto">
           <div class="flex-shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center bg-amber-500 text-white shadow-sm font-bold">
-            <i data-lucide="sunset" class="w-5 h-5"></i>
+            <i data-lucide="${isWakeup ? 'sunrise' : 'sunset'}" class="w-5 h-5"></i>
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -270,7 +279,7 @@ function renderDailyVerticalView(container, weekKey, dayId) {
               </span>
             </div>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium truncate">
-              ${dayObj.name} • ${I18N.t('winddown_tag_suffix')}
+              ${dayObj.name} • ${I18N.t(isWakeup ? 'wakeup_tag_suffix' : 'winddown_tag_suffix')}
             </p>
           </div>
         </div>
@@ -280,13 +289,14 @@ function renderDailyVerticalView(container, weekKey, dayId) {
             ${escapeHtml(block.title) || `<span class="text-amber-700 dark:text-amber-400 font-medium">${defaultTitle}</span>`}
           </h4>
           <div class="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            ${tagIds.some(id => id !== 'misc') ? activityTags : ''}
             ${getStatusBadge(block.status)}
             ${block.notes ? `
               <span class="flex items-center gap-1 text-slate-500 truncate max-w-xs text-[10px] sm:text-[11px]">
                 <i data-lucide="file-text" class="w-3 h-3"></i>
                 ${escapeHtml(block.notes)}
               </span>
-            ` : `<span class="text-[11px] text-slate-400 italic">${I18N.t('winddown_desc')}</span>`}
+            ` : `<span class="text-[11px] text-slate-400 italic">${I18N.t(isWakeup ? 'wakeup_desc' : 'winddown_desc')}</span>`}
           </div>
         </div>
 
@@ -341,10 +351,7 @@ function renderDailyVerticalView(container, weekKey, dayId) {
           ${escapeHtml(block.title) || `<span class="text-slate-400 dark:text-slate-500 italic font-normal">${defaultTitle}</span>`}
         </h4>
         <div class="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium text-[10px] sm:text-[11px]" style="background-color: ${tag.color}22; color: ${tag.color};">
-            <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${tag.color}"></span>
-            ${escapeHtml(I18N.tagName(tag))}
-          </span>
+          ${activityTags}
           ${getStatusBadge(block.status)}
           ${assignedTaskIds.length > 0 ? `
             <span class="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
@@ -383,13 +390,16 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
   getWeekSchedule(weekKey).forEach(meta => {
     const isWork = meta.type === 'work';
     const isSleep = meta.type === 'sleep';
-    const isWinddown = meta.type === 'winddown';
+    const isWakeup = meta.type === 'wakeup';
+    const isSleepRoutine = isWakeup || meta.type === 'winddown';
     const isBreak = meta.type === 'break';
 
     if (hideBreaks && isBreak) return;
 
     const block = getBlockData(weekKey, dayId, meta.blockIndex);
-    const tag = getTagById(block.tagId);
+    const tagIds = getBlockTagIds(block);
+    const tag = getTagById(tagIds[0]);
+    const activityTags = renderBlockActivityTags(tagIds);
 
     const assignedTaskIds = Object.keys(block.blockTasks || {}).filter(k => block.blockTasks[k].assigned);
     const doneTaskIds = assignedTaskIds.filter(k => block.blockTasks[k].completed);
@@ -429,6 +439,7 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
             <p class="text-[11px] text-indigo-200/70 mt-1 line-clamp-2">
               ${escapeHtml(block.notes) || I18N.t('sleep_desc')}
             </p>
+            ${tagIds.some(id => id !== 'misc') ? activityTags : ''}
           </div>
         </div>
 
@@ -446,7 +457,7 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
           </div>
         </div>
       `;
-    } else if (isWinddown) {
+    } else if (isSleepRoutine) {
       card.className = `block-element flex flex-col justify-between p-4 rounded-2xl border border-amber-300/80 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 transition-all duration-200 hover:shadow-lg min-h-[195px]`;
       card.style.borderTop = `4px solid #f59e0b`;
       card.innerHTML = `
@@ -454,7 +465,7 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
           <div class="flex items-center justify-between gap-2 pb-2 border-b border-amber-200/50 dark:border-amber-900/40">
             <div class="flex items-center gap-1.5">
               <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs bg-amber-500 text-white">
-                <i data-lucide="sunset" class="w-3.5 h-3.5"></i>
+                <i data-lucide="${isWakeup ? 'sunrise' : 'sunset'}" class="w-3.5 h-3.5"></i>
               </span>
               <span class="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 dir-ltr inline-block">
                 ${formatTimeRange(meta)}
@@ -467,14 +478,15 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
 
           <div class="mt-2.5 cursor-pointer" onclick="openEditModal('${weekKey}', '${dayId}', ${meta.blockIndex})">
             <span class="text-[10px] font-medium inline-block px-1.5 py-0.2 rounded mb-1 bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
-              ${I18N.t('winddown_tag_suffix')}
+              ${I18N.t(isWakeup ? 'wakeup_tag_suffix' : 'winddown_tag_suffix')}
             </span>
             <h4 class="text-sm font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
               ${escapeHtml(getBlockDisplayTitle(block)) || defaultTitle}
             </h4>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
-              ${escapeHtml(block.notes) || I18N.t('winddown_desc')}
+              ${escapeHtml(block.notes) || I18N.t(isWakeup ? 'wakeup_desc' : 'winddown_desc')}
             </p>
+            ${tagIds.some(id => id !== 'misc') ? activityTags : ''}
           </div>
         </div>
 
@@ -512,9 +524,7 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
           </div>
 
           <div class="mt-2.5 cursor-pointer" onclick="openEditModal('${weekKey}', '${dayId}', ${meta.blockIndex})">
-            <span class="text-[10px] font-medium inline-block px-1.5 py-0.2 rounded mb-1" style="background-color: ${tag.color}18; color: ${tag.color}">
-              ${escapeHtml(I18N.tagName(tag))}
-            </span>
+            <div class="mb-1">${activityTags}</div>
             <h4 class="text-sm font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
               ${escapeHtml(block.title) || `<span class="text-slate-400 dark:text-slate-500 italic font-normal text-xs">${defaultTitle}</span>`}
             </h4>
@@ -565,6 +575,7 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
             ${escapeHtml(getBlockDisplayTitle(block)) || defaultTitle}
           </span>
         </div>
+        ${tagIds.some(id => id !== 'misc') ? activityTags : ''}
         <div class="flex justify-end mt-1">
           <button data-block-edit onclick="openEditModal('${weekKey}', '${dayId}', ${meta.blockIndex})" class="p-1 rounded hover:bg-slate-200/50 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600">
             <i data-lucide="pencil" class="w-3 h-3"></i>
@@ -575,6 +586,16 @@ function renderDailyHorizontalView(container, weekKey, dayId) {
 
     appendDailyCard(container, card, weekKey, dayId, meta, timing);
   });
+}
+
+function renderBlockActivityTags(tagIds) {
+  return `<span class="inline-flex flex-wrap gap-1">${tagIds.map(id => {
+    const tag = getTagById(id);
+    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-medium" dir="auto">
+      <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color: ${tag.color}"></span>
+      ${escapeHtml(I18N.tagName(tag))}
+    </span>`;
+  }).join('')}</span>`;
 }
 
 function getStatusBadge(status) {

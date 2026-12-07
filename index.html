@@ -276,54 +276,41 @@
             <input type="text" id="modalTitleInput" data-i18n-label="modal_title_label" dir="auto" placeholder="e.g., Sprint review, reading..." data-i18n-placeholder="modal_title_placeholder" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
           </div>
 
-          <!-- Tag & Status Selection Row -->
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <div class="flex items-center justify-between mb-1.5">
-                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300" data-i18n="modal_tag_label">Category Tag</label>
-                <button type="button" id="openTagsMgrFromModal" class="text-[11px] text-indigo-500 hover:underline" data-i18n="modal_tag_config">Configure Tags</button>
-              </div>
-              <select id="modalTagSelect" data-i18n-label="modal_tag_label" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                <!-- Dynamically populated from custom tags list -->
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5" data-i18n="modal_status_label">Status</label>
-              <select id="modalStatusSelect" data-i18n-label="modal_status_label" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                <option value="pending" data-i18n="modal_opt_pending">Planned ⚪</option>
-                <option value="in-progress" data-i18n="modal_opt_inprogress">In Progress ⏳</option>
-                <option value="completed" data-i18n="modal_opt_completed">Completed ✅</option>
-                <option value="skipped" data-i18n="modal_opt_skipped">Skipped ⛔</option>
-              </select>
-            </div>
+          <div class="sm:max-w-[15rem]">
+            <label for="modalStatusSelect" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5" data-i18n="modal_status_label">Status</label>
+            <select id="modalStatusSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="pending" data-i18n="modal_opt_pending">Planned ⚪</option>
+              <option value="in-progress" data-i18n="modal_opt_inprogress">In Progress ⏳</option>
+              <option value="completed" data-i18n="modal_opt_completed">Completed ✅</option>
+              <option value="skipped" data-i18n="modal_opt_skipped">Skipped ⛔</option>
+            </select>
           </div>
 
-          <!-- Shared Tag Task Checklist Section -->
           <div class="bg-slate-50 dark:bg-slate-800/40 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700/60">
-            <div class="flex items-center justify-between mb-2">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <i data-lucide="check-square" class="w-4 h-4 text-indigo-500"></i>
-                  <label class="text-xs font-bold text-slate-800 dark:text-slate-200" data-i18n="modal_shared_tasks_label">Shared Tasks for this Tag</label>
-                </div>
-                <p class="text-[10px] text-slate-400 mt-0.5" data-i18n="modal_shared_tasks_sub">Check the tasks you want to tackle in this block</p>
-              </div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <h4 id="modalActivitiesHeading" class="text-xs font-bold text-slate-800 dark:text-slate-200" data-i18n="modal_activities">Activities</h4>
+              <button type="button" id="openTagsMgrFromModal" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline" data-i18n="modal_tag_config">Configure Tags</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+              <div id="modalActivities" role="group" aria-labelledby="modalActivitiesHeading" class="flex min-w-0 flex-wrap gap-1.5"></div>
+              <select id="modalAddActivity" data-i18n-label="modal_add_activity" class="max-w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2 pt-2.5 border-t border-slate-200 dark:border-slate-700">
+              <h5 id="modalActivityTasksHeading" class="text-xs font-bold text-slate-800 dark:text-slate-200" dir="auto"></h5>
               <button type="button" id="openTasksHubFromBlockBtn" class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold hover:underline" data-i18n="modal_manage_bank">
                 Manage Task Bank
               </button>
             </div>
 
-            <!-- Quick Add Task To Tag Bank directly from block -->
             <div class="flex gap-2 mb-3">
-              <input type="text" id="modalQuickNewTaskInput" data-i18n-label="ui_task_title" dir="auto" placeholder="Add new task for this tag..." data-i18n-placeholder="modal_quick_task_ph" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <input type="text" id="modalQuickNewTaskInput" data-i18n-label="ui_task_title" dir="auto" placeholder="Add a task for this activity…" data-i18n-placeholder="modal_quick_task_ph" class="min-w-0 flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
               <button type="button" id="modalQuickAddTaskBtn" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition flex items-center gap-1">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                 <span data-i18n="modal_add_btn">Add</span>
               </button>
             </div>
 
-            <!-- Tag Tasks List for this block -->
-            <div id="modalTagTasksList" class="max-h-48 lg:max-h-56 overflow-y-auto space-y-1.5 pr-1"></div>
+            <div id="modalTagTasksList" role="group" aria-labelledby="modalActivityTasksHeading" class="max-h-48 lg:max-h-56 overflow-y-auto space-y-1.5 pr-1"></div>
           </div>
         </div>
 
@@ -647,6 +634,14 @@
               <div>
                 <label for="settingsWakeTimeInput" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1" data-i18n="settings_wake_time">Wake-up Time</label>
                 <input type="time" id="settingsWakeTimeInput" value="07:30" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <div>
+                <label for="settingsBeforeSleepInput" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1" data-i18n="settings_before_sleep">Before sleep (min)</label>
+                <input type="number" id="settingsBeforeSleepInput" min="0" max="1439" step="1" placeholder="Automatic" data-i18n-placeholder="settings_sleep_auto" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <div>
+                <label for="settingsAfterWakeInput" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1" data-i18n="settings_after_wake">After waking (min)</label>
+                <input type="number" id="settingsAfterWakeInput" min="0" max="1439" step="1" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
               </div>
             </div>
             <p id="settingsSleepHelper" class="text-[11px] text-indigo-600 dark:text-indigo-400 mt-1.5 flex items-center gap-1 font-medium"></p>

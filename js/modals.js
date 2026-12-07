@@ -65,9 +65,12 @@ function handlePlannerDialogKey(event) {
 }
 
 function makeBlockEditDraft(block, meta) {
+  const tagIds = getBlockTagIds(block);
   return {
     base: JSON.parse(JSON.stringify(block)),
     meta: { type: meta.type, startMin: meta.startMin, endMin: meta.endMin },
+    tagIds,
+    activeTagId: tagIds[0],
     blockTasks: JSON.parse(JSON.stringify(block.blockTasks)),
     taskOrder: [...block.taskOrder],
     newTasks: [],
@@ -90,21 +93,20 @@ function openEditModal(weekKey, dayId, blockIndex) {
     document.getElementById('modalBlockType').textContent = I18N.t('modal_block_work_desc', { cycle: meta.cycleNumber, mins: meta.durationMins });
   } else if (meta.type === 'break') {
     document.getElementById('modalBlockType').textContent = I18N.t('modal_block_break_desc', { cycle: meta.cycleNumber, mins: meta.durationMins });
-  } else if (meta.type === 'winddown') {
-    document.getElementById('modalBlockType').textContent = I18N.t('block_type_winddown');
-  } else if (meta.type === 'sleep') {
-    document.getElementById('modalBlockType').textContent = I18N.t('block_type_sleep');
+  } else {
+    document.getElementById('modalBlockType').textContent = I18N.t('block_type_' + meta.type);
   }
 
   document.getElementById('modalTitleInput').value = block.title || '';
   document.getElementById('modalStatusSelect').value = block.status || 'pending';
-  document.getElementById('modalTagSelect').value = block.tagId || 'misc';
   document.getElementById('modalNotesInput').value = block.notes || '';
   document.getElementById('modalQuickNewTaskInput').value = '';
 
+  renderModalBlockActivities();
   renderModalBlockTasks();
 
   openPlannerDialog('blockModal', closeEditModal);
+  document.getElementById('modalBox').scrollTop = 0;
   const opener = dialogStack.at(-1);
   if (opener?.dialog.id === 'blockModal') {
     opener.returnFocus = () => document.getElementById(`edit-${dayId}-${blockIndex}`);
@@ -138,9 +140,22 @@ function saveBlockEdits(target, draft, fields) {
     updates[key] = value;
   }
 
+  const baseTagIds = getBlockTagIds(draft.base);
+  const currentTagIds = getBlockTagIds(block);
+  const changesActivities = !same(draft.tagIds, baseTagIds);
+  const changesTasks = !same(draft.blockTasks, draft.base.blockTasks) || !same(draft.taskOrder, draft.base.taskOrder);
+  if (!same(currentTagIds, baseTagIds) && !same(currentTagIds, draft.tagIds) &&
+      (changesActivities || changesTasks)) return false;
+  if (changesActivities) {
+    if (!same(block.blockTasks, draft.base.blockTasks) && !same(block.blockTasks, draft.blockTasks)) return false;
+    const [tagId, ...additionalTagIds] = draft.tagIds;
+    Object.assign(updates, { tagId, additionalTagIds });
+  }
+
   const checklist = { ...block.blockTasks };
   const newTasks = new Map(draft.newTasks.map(task => [task.id, task]));
   const changedBankTasks = new Map(newTasks);
+  let blockedTasks;
   for (const [id, value] of Object.entries(draft.blockTasks)) {
     const base = draft.base.blockTasks[id] || { assigned: false, completed: false };
     const current = checklist[id] || { assigned: false, completed: false };
@@ -148,7 +163,10 @@ function saveBlockEdits(target, draft, fields) {
     if (!same(current, base) && !same(current, value)) return false;
     const bankTask = newTasks.get(id) || sharedTasksBank.find(task => task.id === id);
     if (!bankTask) return false;
-    if (value.assigned && !base.assigned && (bankTask.completed || isTaskAssignedToOtherActiveBlock(id, weekKey, dayId, blockIndex))) return false;
+    if (value.assigned && !base.assigned) {
+      blockedTasks ??= getTasksAssignedToOtherActiveBlocks(target);
+      if (bankTask.completed || blockedTasks.has(id)) return false;
+    }
     if (value.completed !== base.completed) {
       const wasCompleted = draft.bankCompletion.get(id) ?? false;
       if (!!bankTask.completed !== wasCompleted && !!bankTask.completed !== value.completed) return false;
@@ -176,11 +194,10 @@ function saveBlockEdits(target, draft, fields) {
 
 function saveBlockModalChanges() {
   if (!blockEditDraft) return;
-  addQuickTaskFromBlock();
+  addQuickTaskFromBlock(false);
   const fields = {
     title: document.getElementById('modalTitleInput').value.trim(),
     status: document.getElementById('modalStatusSelect').value,
-    tagId: document.getElementById('modalTagSelect').value,
     notes: document.getElementById('modalNotesInput').value.trim()
   };
   if (!saveBlockEdits(activeModalTarget, blockEditDraft, fields)) {
@@ -275,7 +292,11 @@ function saveQuickTask(title, taskId, destination) {
   if (isBlockTimePassed(weekKey, dayId, meta.blockIndex)) return 'unavailable';
   const block = getBlockData(weekKey, dayId, meta.blockIndex);
   const draft = makeBlockEditDraft(block, meta);
-  const task = existing || createBankTask(title, block.tagId);
+  const task = existing || createBankTask(title, draft.activeTagId);
+  if (!draft.tagIds.includes(task.tagId)) {
+    if (!isRecordedBlock(block)) draft.tagIds = [task.tagId];
+    else draft.tagIds.push(task.tagId);
+  }
   if (!existing) draft.newTasks.push(task);
   draft.blockTasks[task.id] = { assigned: true, completed: false };
   if (!saveBlockEdits(target, draft, {})) return 'unavailable';
@@ -448,12 +469,7 @@ function promptClearLocalStore() {
 
       // 4. Rebuild schedule metadata
       if (typeof generateScheduleDefinition === 'function') {
-        SCHEDULE_METADATA = generateScheduleDefinition(
-          DEFAULT_SETTINGS.workBlockMins,
-          DEFAULT_SETTINGS.breakBlockMins,
-          DEFAULT_SETTINGS.bedtime,
-          DEFAULT_SETTINGS.wakeTime
-        );
+        SCHEDULE_METADATA = generateScheduleDefinition(DEFAULT_SETTINGS);
       }
 
       // 5. Ensure current week structure and re-render everything
@@ -621,6 +637,25 @@ function closeShortcutsModal() {
 }
 
 /* 4. Settings Modal */
+function populateSleepBufferInputs() {
+  const beforeInput = document.getElementById('settingsBeforeSleepInput');
+  const afterInput = document.getElementById('settingsAfterWakeInput');
+  if (beforeInput) beforeInput.value = AppSettings.get('beforeSleepMins') ?? '';
+  if (afterInput) afterInput.value = AppSettings.get('afterWakeMins');
+}
+
+function readSleepBufferInputs() {
+  const beforeInput = document.getElementById('settingsBeforeSleepInput');
+  const afterInput = document.getElementById('settingsAfterWakeInput');
+  if (beforeInput?.validity.badInput || afterInput?.validity.badInput) {
+    return { beforeSleepMins: NaN, afterWakeMins: NaN };
+  }
+  return {
+    beforeSleepMins: beforeInput?.value ? Number(beforeInput.value) : null,
+    afterWakeMins: Number(afterInput?.value || 0)
+  };
+}
+
 function updateSettingsCyclesHelper() {
   const workInput = document.getElementById('settingsWorkBlockInput');
   const breakInput = document.getElementById('settingsBreakBlockInput');
@@ -632,11 +667,7 @@ function updateSettingsCyclesHelper() {
   const bedVal = bedInput ? bedInput.value : (AppSettings.get('bedtime') || '23:30');
   const wakeVal = wakeInput ? wakeInput.value : (AppSettings.get('wakeTime') || '07:30');
 
-  const wakeMin = parseTimeToMinutes(wakeVal, 7 * 60 + 30);
-  const bedMin = parseTimeToMinutes(bedVal, 23 * 60 + 30);
-
-  let awakeMins = bedMin - wakeMin;
-  if (awakeMins <= 0) awakeMins += 1440;
+  const awakeMins = minutesAwake(bedVal, wakeVal);
   const sleepMins = 1440 - awakeMins;
 
   if (sleepHelper) {
@@ -659,9 +690,10 @@ function updateSettingsCyclesHelper() {
   const work = parseInt(workInput.value, 10);
   const rest = parseInt(breakInput.value, 10);
 
-  if (!isNaN(work) && !isNaN(rest) && (work + rest) > 0) {
+  const { beforeSleepMins, afterWakeMins } = readSleepBufferInputs();
+  if (work > 0 && rest > 0 && validSleepBuffers(beforeSleepMins, afterWakeMins, awakeMins)) {
     const cycleMins = work + rest;
-    const cycles = Math.floor(awakeMins / cycleMins);
+    const cycles = Math.floor((awakeMins - (beforeSleepMins ?? 0) - afterWakeMins) / cycleMins);
     const totalMinutesCovered = cycles * cycleMins;
     const hours = Math.floor(totalMinutesCovered / 60);
     const mins = totalMinutesCovered % 60;
@@ -737,6 +769,7 @@ function openSettingsModal(defaultTab = 'preferences') {
 
   if (bedtimeInput) bedtimeInput.value = currentBedtime;
   if (wakeTimeInput) wakeTimeInput.value = currentWakeTime;
+  populateSleepBufferInputs();
   if (sleepError) {
     sleepError.textContent = '';
     sleepError.classList.add('hidden');
@@ -828,13 +861,19 @@ function saveSettingsModalChanges() {
   const newCal = calRadio ? calRadio.value : 'gregorian';
   const isCustomTz = tzRadio ? tzRadio.value === 'custom' : false;
 
-  // Validate sleep & wake times
-  const newBedtime = bedtimeInput ? bedtimeInput.value.trim() : '23:30';
-  const newWakeTime = wakeTimeInput ? wakeTimeInput.value.trim() : '07:30';
+  const newBedtime = bedtimeInput ? bedtimeInput.value.trim() : DEFAULT_SETTINGS.bedtime;
+  const newWakeTime = wakeTimeInput ? wakeTimeInput.value.trim() : DEFAULT_SETTINGS.wakeTime;
+  const { beforeSleepMins, afterWakeMins } = readSleepBufferInputs();
 
+  let sleepErrorKey = '';
   if (!newBedtime || !newWakeTime || newBedtime === newWakeTime) {
+    sleepErrorKey = 'settings_time_invalid';
+  } else if (!validSleepBuffers(beforeSleepMins, afterWakeMins, minutesAwake(newBedtime, newWakeTime))) {
+    sleepErrorKey = 'settings_sleep_buffer_invalid';
+  }
+  if (sleepErrorKey) {
     if (sleepError) {
-      sleepError.textContent = typeof I18N !== 'undefined' ? I18N.t('settings_time_invalid') : 'Invalid bedtime / wake-up time.';
+      sleepError.textContent = I18N.t(sleepErrorKey);
       sleepError.classList.remove('hidden');
     }
     return false;
@@ -893,15 +932,14 @@ function saveSettingsModalChanges() {
   AppSettings.set('breakBlockMins', breakMins);
   AppSettings.set('bedtime', newBedtime);
   AppSettings.set('wakeTime', newWakeTime);
+  AppSettings.set('beforeSleepMins', beforeSleepMins);
+  AppSettings.set('afterWakeMins', afterWakeMins);
   AppSettings.set('timezone', newTz);
   AppSettings.set('calendarType', newCal);
   AppSettings.set('language', newLang);
 
   const settingsObj = {
-    workBlockMins: workMins,
-    breakBlockMins: breakMins,
-    bedtime: newBedtime,
-    wakeTime: newWakeTime,
+    ...currentScheduleSettings(),
     timezone: newTz,
     calendarType: newCal,
     language: newLang
@@ -914,7 +952,7 @@ function saveSettingsModalChanges() {
   });
 
   if (typeof generateScheduleDefinition === 'function') {
-    SCHEDULE_METADATA = generateScheduleDefinition(workMins, breakMins, newBedtime, newWakeTime);
+    SCHEDULE_METADATA = generateScheduleDefinition();
   }
 
   if (I18N.currentLang !== newLang) {
@@ -944,7 +982,8 @@ function updateSupabaseModalStatus() {
   const status = SupabaseSync.status;
   const message = {
     connected: 'sb_status_connected', syncing: 'sb_status_syncing',
-    error: 'cloud_error', conflict: 'cloud_conflict', paused: 'cloud_restore_paused', 'device-access': 'cloud_device_access'
+    error: 'cloud_error', conflict: 'cloud_conflict', paused: 'cloud_restore_paused',
+    'device-access': 'cloud_device_access', 'activity-schema': 'cloud_activity_schema'
   }[status] || 'sb_status_offline';
   document.getElementById('sbConnectionStatus').textContent = I18N.t(message);
   const pending = PendingSyncManager.getQueue().length;
@@ -1100,6 +1139,7 @@ function validateCalendarBackup(parsed) {
     (value.completedAt == null || typeof value.completedAt === 'string');
   const block = value => object(value) && optionalText(value.title) && optionalText(value.notes) &&
     (value.updatedAt == null || optionalText(value.updatedAt)) && status(value.status) && (value.tagId === undefined || id(value.tagId)) &&
+    (value.additionalTagIds === undefined || Array.isArray(value.additionalTagIds) && value.additionalTagIds.every(id)) &&
     (value.blockTasks === undefined || record(value.blockTasks, (key, entry) =>
       id(key) && object(entry) && typeof entry.assigned === 'boolean' && typeof entry.completed === 'boolean')) &&
     (value.taskOrder === undefined || Array.isArray(value.taskOrder) && value.taskOrder.every(id)) &&
@@ -1114,6 +1154,8 @@ function validateCalendarBackup(parsed) {
   const list = (value, test) => value === undefined || Array.isArray(value) && value.every(test);
   const normalizeSettings = source => normalizeScheduleSettings({
     ...currentScheduleSettings(),
+    beforeSleepMins: DEFAULT_SETTINGS.beforeSleepMins,
+    afterWakeMins: DEFAULT_SETTINGS.afterWakeMins,
     ...Object.fromEntries(Object.keys(currentScheduleSettings()).filter(name => name in source).map(name => [name, source[name]]))
   });
   if (!object(parsed) || !record(parsed.weeksData, (date, value) => key(date) && week(value)) ||

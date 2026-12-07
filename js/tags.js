@@ -33,19 +33,7 @@ function renderCustomTagsList() {
 }
 
 function populateTagsDropdowns() {
-  // 1. In Block Modal
-  const modalSelect = document.getElementById('modalTagSelect');
-  if (modalSelect) {
-    modalSelect.innerHTML = '';
-    customTags.forEach(t => {
-      const opt = document.createElement('option');
-      opt.value = t.id;
-      opt.textContent = I18N.tagName(t);
-      modalSelect.appendChild(opt);
-    });
-  }
-
-  // 2. In Tasks Hub Add Form
+  renderModalBlockActivities();
   const hubSelect = document.getElementById('tasksHubTargetTagSelect');
   if (hubSelect) {
     hubSelect.innerHTML = '';
@@ -95,60 +83,69 @@ function deleteCustomTag(idx) {
   const tag = customTags[idx];
   if (!tag || tag.id === 'misc') return;
 
-  const deletedId = tag.id;
-
-  // Reassign blocks using this tag to 'misc' and sync updated blocks to Supabase
   const blocksToUpdate = [];
-  Object.keys(weeksData).forEach(wKey => {
-    DAYS_OF_WEEK.forEach(day => {
-      const scheduleLen = typeof SCHEDULE_METADATA !== 'undefined' ? SCHEDULE_METADATA.length : 24;
-      for (let i = 0; i < scheduleLen; i++) {
-        if (weeksData[wKey][day.id] && weeksData[wKey][day.id][i] && weeksData[wKey][day.id][i].tagId === tag.id) {
-          weeksData[wKey][day.id][i].tagId = 'misc';
-          blocksToUpdate.push({
-            weekKey: wKey,
-            dayId: day.id,
-            blockIndex: i,
-            blockData: weeksData[wKey][day.id][i]
-          });
-        }
-      }
-    });
-  });
+  const replaceTag = ids => [...new Set(ids.map(id => id === tag.id ? 'misc' : id))];
+  function replaceBlockTag(block) {
+    const ids = getBlockTagIds(block);
+    if (!ids.includes(tag.id)) return false;
+    const [tagId, ...additionalTagIds] = replaceTag(ids);
+    Object.assign(block, { tagId, additionalTagIds });
+    return true;
+  }
 
-  // Reassign tasks in bank with this tag to 'misc' and sync them to Supabase
+  for (const [weekKey, week] of Object.entries(weeksData)) {
+    for (const [dayId, day] of Object.entries(week)) {
+      for (const [index, block] of Object.entries(day)) {
+        if (!replaceBlockTag(block)) continue;
+        const blockIndex = Number(index);
+        blocksToUpdate.push({
+          type: 'upsert_block', key: `${weekKey}-${dayId}-${blockIndex}`,
+          data: { weekKey, dayId, blockIndex, block }
+        });
+      }
+    }
+  }
+
+  const templatesToUpdate = [];
+  for (const template of weeklyTemplates) {
+    let changed = template.tagIds?.includes(tag.id);
+    const tagIds = new Set();
+    for (const day of Object.values(template.blocksData || {})) {
+      for (const block of Object.values(day)) {
+        if (replaceBlockTag(block)) changed = true;
+        getBlockTagIds(block).forEach(id => tagIds.add(id));
+      }
+    }
+    if (!changed) continue;
+    template.tagIds = [...tagIds];
+    templatesToUpdate.push({ type: 'upsert_template', key: template.id, data: template });
+  }
+
   const tasksToUpdate = [];
   sharedTasksBank.forEach(t => {
     if (t.tagId === tag.id) {
       t.tagId = 'misc';
-      tasksToUpdate.push(t);
+      tasksToUpdate.push({ type: 'upsert_task', key: t.id, data: t });
     }
   });
 
+  if (blockEditDraft) {
+    replaceBlockTag(blockEditDraft.base);
+    blockEditDraft.tagIds = replaceTag(blockEditDraft.tagIds);
+    if (blockEditDraft.activeTagId === tag.id) blockEditDraft.activeTagId = 'misc';
+    for (const task of blockEditDraft.newTasks) {
+      if (task.tagId === tag.id) task.tagId = 'misc';
+    }
+  }
+
   customTags.splice(idx, 1);
   saveAppData();
+  if (templatesToUpdate.length) saveTemplatesData();
   saveTasksBank();
   saveTagsData();
 
-  blocksToUpdate.forEach(b => {
-    PendingSyncManager.enqueue({
-      type: 'upsert_block',
-      key: `${b.weekKey}-${b.dayId}-${b.blockIndex}`,
-      data: { weekKey: b.weekKey, dayId: b.dayId, blockIndex: b.blockIndex, block: b.blockData }
-    });
-  });
-  tasksToUpdate.forEach(t => {
-    PendingSyncManager.enqueue({
-      type: 'upsert_task',
-      key: t.id,
-      data: t
-    });
-  });
-  PendingSyncManager.enqueue({
-    type: 'delete_tag',
-    key: deletedId,
-    data: { id: deletedId }
-  });
+  PendingSyncManager.enqueueAll([...blocksToUpdate, ...tasksToUpdate, ...templatesToUpdate,
+    { type: 'delete_tag', key: tag.id, data: { id: tag.id } }]);
 
   showToast(I18N.t('toast_tag_deleted'));
 }

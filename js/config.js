@@ -27,7 +27,9 @@ const DEFAULT_SETTINGS = {
   workBlockMins: 90,        // valid range 10-180, step 5
   breakBlockMins: 30,       // valid range 5-60, step 5
   bedtime: '23:30',         // 'HH:mm' format
-  wakeTime: '07:30'          // 'HH:mm' format
+  wakeTime: '07:30',         // 'HH:mm' format
+  beforeSleepMins: null,    // null uses the time left after work cycles
+  afterWakeMins: 0
 };
 
 const DAYS_OF_WEEK = [
@@ -89,130 +91,67 @@ function parseTimeToMinutes(timeStr, defaultMins = 0) {
   return (((h * 60 + m) % 1440) + 1440) % 1440;
 }
 
-function generateScheduleDefinition(workMins, breakMins, bedtimeStr, wakeTimeStr) {
-  if (typeof AppSettings !== 'undefined' && AppSettings.get) {
-    if (workMins === undefined) workMins = AppSettings.get('workBlockMins');
-    if (breakMins === undefined) breakMins = AppSettings.get('breakBlockMins');
-    if (bedtimeStr === undefined) bedtimeStr = AppSettings.get('bedtime');
-    if (wakeTimeStr === undefined) wakeTimeStr = AppSettings.get('wakeTime');
+function minutesAwake(bedtime, wakeTime) {
+  return (parseTimeToMinutes(bedtime) - parseTimeToMinutes(wakeTime) + 1440) % 1440;
+}
+
+function validSleepBuffers(beforeSleepMins, afterWakeMins, awakeMins) {
+  const before = beforeSleepMins === null ? 0 : beforeSleepMins;
+  return Number.isInteger(before) && before >= 0 &&
+    Number.isInteger(afterWakeMins) && afterWakeMins >= 0 &&
+    before + afterWakeMins <= awakeMins;
+}
+
+function generateScheduleDefinition(settings = typeof AppSettings === 'undefined' ? DEFAULT_SETTINGS : currentScheduleSettings()) {
+  const { bedtime, wakeTime } = settings;
+  const work = Number(settings.workBlockMins) > 0 ? Number(settings.workBlockMins) : DEFAULT_SETTINGS.workBlockMins;
+  const rest = Number(settings.breakBlockMins) > 0 ? Number(settings.breakBlockMins) : DEFAULT_SETTINGS.breakBlockMins;
+  const awakeDuration = minutesAwake(bedtime, wakeTime);
+  const wakeMin = parseTimeToMinutes(wakeTime);
+  let { beforeSleepMins = null, afterWakeMins = 0 } = settings;
+  if (!validSleepBuffers(beforeSleepMins, afterWakeMins, awakeDuration)) {
+    beforeSleepMins = null;
+    afterWakeMins = 0;
   }
 
-  const work = parseInt(workMins, 10) || 90;
-  const rest = parseInt(breakMins, 10) || 30;
-  const bedtime = bedtimeStr || '23:30';
-  const wakeTime = wakeTimeStr || '07:30';
-
-  const wakeMin = parseTimeToMinutes(wakeTime, 7 * 60 + 30);
-  const bedMin = parseTimeToMinutes(bedtime, 23 * 60 + 30);
-
-  // Total awake duration in minutes
-  let awakeDuration = bedMin - wakeMin;
-  if (awakeDuration <= 0) awakeDuration += 1440;
-  // Sleep duration in minutes
-  const sleepDuration = 1440 - awakeDuration;
-
-  const cycleDuration = work + rest;
+  const cycleEnd = awakeDuration - (beforeSleepMins ?? 0);
   const schedule = [];
-  let blockIndexCounter = 0;
-  let currentOffset = 0; // minutes relative to wakeMin
-  let cycleNum = 1;
+  let offset = 0;
+  let cycle = 1;
 
-  while (currentOffset < awakeDuration) {
-    const remainingAwake = awakeDuration - currentOffset;
-
-    if (remainingAwake >= cycleDuration) {
-      // Full cycle: work block
-      const wStart = (wakeMin + currentOffset) % 1440;
-      const wEnd = (wakeMin + currentOffset + work) % 1440;
-      schedule.push({
-        blockIndex: blockIndexCounter++,
-        type: 'work',
-        cycleNumber: cycleNum,
-        startMin: wStart,
-        endMin: wEnd,
-        startTimeStr: formatMinutes(wStart),
-        endTimeStr: formatMinutes(wEnd),
-        durationMins: work
-      });
-      currentOffset += work;
-
-      // Full cycle: break block
-      const bStart = (wakeMin + currentOffset) % 1440;
-      const bEnd = (wakeMin + currentOffset + rest) % 1440;
-      schedule.push({
-        blockIndex: blockIndexCounter++,
-        type: 'break',
-        cycleNumber: cycleNum,
-        startMin: bStart,
-        endMin: bEnd,
-        startTimeStr: formatMinutes(bStart),
-        endTimeStr: formatMinutes(bEnd),
-        durationMins: rest
-      });
-      currentOffset += rest;
-      cycleNum++;
-    } else if (remainingAwake >= work) {
-      // Can fit one more work block, with remainder as winddown
-      const wStart = (wakeMin + currentOffset) % 1440;
-      const wEnd = (wakeMin + currentOffset + work) % 1440;
-      schedule.push({
-        blockIndex: blockIndexCounter++,
-        type: 'work',
-        cycleNumber: cycleNum,
-        startMin: wStart,
-        endMin: wEnd,
-        startTimeStr: formatMinutes(wStart),
-        endTimeStr: formatMinutes(wEnd),
-        durationMins: work
-      });
-      currentOffset += work;
-
-      const rem = awakeDuration - currentOffset;
-      if (rem > 0) {
-        const wdStart = (wakeMin + currentOffset) % 1440;
-        const wdEnd = (wakeMin + currentOffset + rem) % 1440;
-        schedule.push({
-          blockIndex: blockIndexCounter++,
-          type: 'winddown',
-          cycleNumber: null,
-          startMin: wdStart,
-          endMin: wdEnd,
-          startTimeStr: formatMinutes(wdStart),
-          endTimeStr: formatMinutes(wdEnd),
-          durationMins: rem
-        });
-        currentOffset += rem;
-      }
-    } else {
-      // Remaining time is less than a work block: designate as floating winddown block
-      const wdStart = (wakeMin + currentOffset) % 1440;
-      const wdEnd = (wakeMin + currentOffset + remainingAwake) % 1440;
-      schedule.push({
-        blockIndex: blockIndexCounter++,
-        type: 'winddown',
-        cycleNumber: null,
-        startMin: wdStart,
-        endMin: wdEnd,
-        startTimeStr: formatMinutes(wdStart),
-        endTimeStr: formatMinutes(wdEnd),
-        durationMins: remainingAwake
-      });
-      currentOffset += remainingAwake;
-    }
+  function addBlock(type, durationMins, cycleNumber = null) {
+    if (durationMins <= 0) return;
+    const startMin = (wakeMin + offset) % 1440;
+    offset += durationMins;
+    const endMin = (wakeMin + offset) % 1440;
+    schedule.push({
+      blockIndex: schedule.length,
+      type,
+      cycleNumber,
+      startMin,
+      endMin,
+      startTimeStr: formatMinutes(startMin),
+      endTimeStr: formatMinutes(endMin),
+      durationMins
+    });
   }
 
-  // Unified sleep block covering bedMin -> wakeMin
-  schedule.push({
-    blockIndex: blockIndexCounter++,
-    type: 'sleep',
-    cycleNumber: null,
-    startMin: bedMin,
-    endMin: wakeMin,
-    startTimeStr: formatMinutes(bedMin),
-    endTimeStr: formatMinutes(wakeMin),
-    durationMins: sleepDuration
-  });
+  addBlock('wakeup', afterWakeMins);
+  while (cycleEnd - offset >= work + rest) {
+    addBlock('work', work, cycle);
+    addBlock('break', rest, cycle);
+    cycle++;
+  }
 
+  const remainder = cycleEnd - offset;
+  if (beforeSleepMins === null) {
+    if (remainder >= work) addBlock('work', work, cycle);
+  } else {
+    addBlock('work', Math.min(work, remainder), cycle);
+    addBlock('break', cycleEnd - offset, cycle);
+  }
+  addBlock('winddown', awakeDuration - offset);
+  addBlock('sleep', 1440 - awakeDuration);
   return schedule;
 }
 
@@ -224,14 +163,13 @@ function getDefaultBlockTitle(meta) {
       return I18N.t('cycle_work', { cycle: meta.cycleNumber, mins: meta.durationMins });
     } else if (meta.type === 'break') {
       return I18N.t('cycle_break', { cycle: meta.cycleNumber, mins: meta.durationMins });
-    } else if (meta.type === 'winddown') {
-      return I18N.t('block_type_winddown');
-    } else if (meta.type === 'sleep') {
-      return I18N.t('block_type_sleep');
+    } else {
+      return I18N.t('block_type_' + meta.type);
     }
   }
   if (meta.type === 'work') return `Cycle ${meta.cycleNumber}: Deep Work`;
   if (meta.type === 'break') return `Cycle ${meta.cycleNumber}: Rest & Recharge`;
+  if (meta.type === 'wakeup') return 'After Waking';
   if (meta.type === 'winddown') return 'Wind-down & Day Review';
   if (meta.type === 'sleep') return 'Sleep & Recovery';
   return 'Block';

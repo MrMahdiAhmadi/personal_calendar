@@ -470,71 +470,175 @@ function restoreSharedTaskFromArchive(taskId) {
   }
 }
 
-/**
- * Helper: Parse week key format 'w-YYYY-WW' into numeric year and week number.
- */
-function isBlockTimePassed(weekKey, dayId, blockIndex, time = getCurrentTime(), currentWeek = getWeekKey()) {
-  const key = weekKeyForLegacyDay(weekKey, dayId);
+function calendarMinute(weekKey, dayId, minutes) {
   const day = DAYS_OF_WEEK.findIndex(entry => entry.id === dayId);
-  const currentDay = DAYS_OF_WEEK.findIndex(entry => entry.id === time.todayDayId);
-  const schedule = getWeekSchedule(key);
-  const meta = schedule[blockIndex];
-  if (!key || !meta || day < 0 || currentDay < 0) return false;
-  const end = Date.parse(key) + (day * 1440 + blockScheduleStart(meta, schedule) + meta.durationMins) * 60000;
-  const now = Date.parse(currentWeek) + (currentDay * 1440 + time.totalMinutesOfDay) * 60000;
-  return end <= now;
+  return weekKey && day >= 0 ? Date.parse(weekKey) / 60000 + day * 1440 + minutes : NaN;
 }
 
-/**
- * Checks if a task is actively assigned to any block OTHER than the specified block
- * whose scheduled time has not yet ended.
- */
-function isTaskAssignedToOtherActiveBlock(taskId, targetWeekKey, targetDayId, targetBlockIndex) {
-  if (typeof weeksData === 'undefined' || !weeksData) return false;
+function blockEndMinute(weekKey, dayId, blockIndex) {
+  const key = weekKeyForLegacyDay(weekKey, dayId);
+  if (!key) return NaN;
+  const schedule = getWeekSchedule(key);
+  const meta = schedule[blockIndex];
+  if (!meta) return NaN;
+  return calendarMinute(key, dayId, blockScheduleStart(meta, schedule) + meta.durationMins);
+}
 
-  for (const wKey of Object.keys(weeksData)) {
-    if (wKey.startsWith('__')) continue;
-    const week = weeksData[wKey];
-    if (!week) continue;
+function isBlockTimePassed(weekKey, dayId, blockIndex, time = getCurrentTime(), currentWeek = getWeekKey(0, time.now)) {
+  return blockEndMinute(weekKey, dayId, blockIndex) <=
+    calendarMinute(currentWeek, time.todayDayId, time.totalMinutesOfDay);
+}
 
-    for (const dId of Object.keys(week)) {
-      const day = week[dId];
-      if (!day) continue;
+function getTasksAssignedToOtherActiveBlocks(target, time = getCurrentTime(), currentWeek = getWeekKey(0, time.now)) {
+  const blocked = new Set();
+  const now = calendarMinute(currentWeek, time.todayDayId, time.totalMinutesOfDay);
 
-      for (const bIdxStr of Object.keys(day)) {
-        const bIdx = parseInt(bIdxStr, 10);
-        if (wKey === targetWeekKey && dId === targetDayId && bIdx === targetBlockIndex) {
-          continue; // same block as currently being edited
-        }
-
-        const blk = day[bIdxStr];
-        if (!blk || !blk.blockTasks || !blk.blockTasks[taskId] || !blk.blockTasks[taskId].assigned) {
-          continue;
-        }
-
-        // Task is assigned to this other block. Has that block already ended?
-        const passed = isBlockTimePassed(wKey, dId, bIdx);
-        if (!passed) {
-          // Block is ongoing or in the future -> task is actively assigned!
-          return true;
+  for (const [weekKey, week] of Object.entries(weeksData)) {
+    if (weekKey.startsWith('__')) continue;
+    for (const [dayId, day] of Object.entries(week || {})) {
+      for (const [index, block] of Object.entries(day || {})) {
+        const blockIndex = Number(index);
+        if (weekKey === target.weekKey && dayId === target.dayId && blockIndex === target.blockIndex) continue;
+        const assignments = Object.entries(block?.blockTasks || {});
+        if (!assignments.length || !(blockEndMinute(weekKey, dayId, blockIndex) > now)) continue;
+        for (const [taskId, state] of assignments) {
+          if (state?.assigned) blocked.add(taskId);
         }
       }
     }
   }
+  return blocked;
+}
 
-  return false;
+let lastChecklistMinute;
+
+function refreshOpenBlockChecklist(time, currentWeek) {
+  if (!blockEditDraft) return;
+  const minute = Math.floor(time.now.getTime() / 60000);
+  if (lastChecklistMinute === minute) return;
+  lastChecklistMinute = minute;
+
+  const list = document.getElementById('modalTagTasksList');
+  const tasks = getDraftChecklist(blockEditDraft.activeTagId, time, currentWeek);
+  const rows = list.querySelectorAll('[data-task-id]');
+  if (rows.length === tasks.length && tasks.every((task, index) => rows[index].dataset.taskId === task.id)) return;
+
+  const focused = document.activeElement;
+  const row = list.contains(focused) && focused.closest('[data-task-id]');
+  renderModalBlockTasks(tasks);
+  if (row) {
+    const control = ['input', '[data-task-complete]', '.task-drag-handle'].find(selector => focused.matches(selector));
+    if (control && tasks.some(task => task.id === row.dataset.taskId)) {
+      focusTaskControl(list.id, row.dataset.taskId, control);
+    } else {
+      document.querySelector('#modalActivities [aria-pressed="true"]')?.focus();
+    }
+  }
 }
 
 /* Block Modal Task Checklist */
-function renderModalBlockTasks() {
+function renderModalBlockActivities(focusSelection = false) {
+  if (!blockEditDraft) return;
+  const { tagIds, activeTagId } = blockEditDraft;
+  const group = document.getElementById('modalActivities');
+  const add = document.getElementById('modalAddActivity');
+  const heading = document.getElementById('modalActivityTasksHeading');
+  if (!group || !add || !heading) return;
+
+  group.replaceChildren();
+  let selected;
+  for (const tagId of tagIds) {
+    const tag = getTagById(tagId);
+    const name = I18N.tagName(tag);
+    const active = tagId === activeTagId;
+    const chip = document.createElement('span');
+    chip.className = `inline-flex max-w-full items-center rounded-lg border ${active ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'}`;
+
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'inline-flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold';
+    pick.setAttribute('aria-pressed', String(active));
+    pick.addEventListener('click', () => selectBlockActivity(tagId));
+    const dot = document.createElement('span');
+    dot.className = 'w-2 h-2 rounded-full shrink-0';
+    dot.style.backgroundColor = tag.color;
+    const label = document.createElement('span');
+    label.className = 'truncate';
+    label.dir = 'auto';
+    label.textContent = name;
+    pick.append(dot, label);
+    chip.appendChild(pick);
+
+    if (tagIds.length > 1 || tagId !== 'misc') {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'px-2 py-1 text-sm hover:text-rose-500';
+      remove.textContent = '×';
+      remove.title = I18N.t('modal_remove_activity', { name });
+      remove.setAttribute('aria-label', remove.title);
+      remove.addEventListener('click', () => removeBlockActivity(tagId));
+      chip.appendChild(remove);
+    }
+    group.appendChild(chip);
+
+    if (active) {
+      selected = pick;
+      heading.textContent = I18N.t('modal_activity_tasks', { name });
+    }
+  }
+
+  const available = customTags.filter(tag => !tagIds.includes(tag.id));
+  const placeholder = new Option(I18N.t('modal_add_activity'), '', true, true);
+  placeholder.disabled = true;
+  add.replaceChildren(placeholder, ...available.map(tag => new Option(I18N.tagName(tag), tag.id)));
+  add.disabled = available.length === 0;
+  if (focusSelection) selected?.focus();
+}
+
+function selectBlockActivity(tagId) {
+  if (tagId !== blockEditDraft.activeTagId) addQuickTaskFromBlock(false);
+  blockEditDraft.activeTagId = tagId;
+  renderModalBlockActivities(true);
+  renderModalBlockTasks();
+}
+
+function addBlockActivity(tagId) {
+  const { tagIds, blockTasks } = blockEditDraft;
+  if (!tagId || tagIds.includes(tagId)) return;
+  const hasTasks = Object.values(blockTasks).some(task => task.assigned) ||
+    document.getElementById('modalQuickNewTaskInput').value.trim();
+  if (tagIds.length === 1 && tagIds[0] === 'misc' && !hasTasks) tagIds[0] = tagId;
+  else tagIds.push(tagId);
+  selectBlockActivity(tagId);
+}
+
+function getTaskActivity(task, tagIds) {
+  return tagIds.includes(task.tagId) ? task.tagId : tagIds[0];
+}
+
+function removeBlockActivity(tagId) {
+  const draft = blockEditDraft;
+  for (const task of [...sharedTasksBank, ...draft.newTasks]) {
+    const state = draft.blockTasks[task.id];
+    if (state?.assigned && getTaskActivity(task, draft.tagIds) === tagId) state.assigned = false;
+  }
+  draft.tagIds = draft.tagIds.filter(id => id !== tagId);
+  if (!draft.tagIds.length) draft.tagIds.push('misc');
+  if (draft.activeTagId === tagId) {
+    document.getElementById('modalQuickNewTaskInput').value = '';
+    draft.activeTagId = draft.tagIds[0];
+  }
+  renderModalBlockActivities(true);
+  renderModalBlockTasks();
+}
+
+function renderModalBlockTasks(tagTasks) {
   if (!blockEditDraft) return;
   const block = blockEditDraft;
-  const selectedTagId = document.getElementById('modalTagSelect').value;
-
-  const tagTasks = getDraftChecklist(selectedTagId);
-
   const listEl = document.getElementById('modalTagTasksList');
   if (!listEl) return;
+  tagTasks ??= getDraftChecklist(block.activeTagId);
+  const previousScroll = listEl.scrollTop;
   listEl.innerHTML = '';
 
   if (tagTasks.length === 0) {
@@ -558,19 +662,21 @@ function renderModalBlockTasks() {
       <div class="flex items-center gap-2 flex-1 min-w-0">
         ${dragHandleHtml}
         <label class="flex items-center gap-2 flex-1 cursor-pointer select-none min-w-0">
-          <input type="checkbox" ${blockTaskState.assigned ? 'checked' : ''} onchange="toggleBlockTaskAssigned('${task.id}', this.checked)" class="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 flex-shrink-0">
+          <input type="checkbox" ${blockTaskState.assigned ? 'checked' : ''} class="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 flex-shrink-0">
           <span class="truncate ${blockTaskState.completed ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200 font-medium'}">${escapeHtml(task.title)}</span>
         </label>
       </div>
 
       ${blockTaskState.assigned ? `
-        <button type="button" data-task-complete aria-pressed="${blockTaskState.completed}" onclick="toggleBlockTaskCompleted('${task.id}')" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition flex-shrink-0 ${blockTaskState.completed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}">
+        <button type="button" data-task-complete aria-pressed="${blockTaskState.completed}" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition flex-shrink-0 ${blockTaskState.completed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}">
           <i data-lucide="${blockTaskState.completed ? 'check-circle' : 'circle'}" class="w-3 h-3"></i>
           <span>${blockTaskState.completed ? I18N.t('quick_completed') : I18N.t('status_pending')}</span>
         </button>
       ` : ''}
     `;
 
+    row.querySelector('input').addEventListener('change', event => toggleBlockTaskAssigned(task.id, event.target.checked));
+    row.querySelector('[data-task-complete]')?.addEventListener('click', () => toggleBlockTaskCompleted(task.id));
     setupDragAndDropItem(row, listEl, (sourceId, targetId, insertBefore) => {
       reorderBlockTasks(sourceId, targetId, insertBefore);
     });
@@ -578,23 +684,25 @@ function renderModalBlockTasks() {
     listEl.appendChild(row);
   });
 
+  listEl.scrollTop = listEl.dataset.activity === block.activeTagId ? previousScroll : 0;
+  listEl.dataset.activity = block.activeTagId;
   if (window.lucide) window.lucide.createIcons();
 }
 
-function getDraftChecklist(tagId) {
-  const { weekKey, dayId, blockIndex } = activeModalTarget;
-  const { blockTasks, taskOrder, newTasks, base } = blockEditDraft;
+function getDraftChecklist(tagId, time, currentWeek) {
+  const { blockTasks, taskOrder, tagIds, newTasks, base } = blockEditDraft;
+  const blocked = getTasksAssignedToOtherActiveBlocks(activeModalTarget, time, currentWeek);
   const order = new Map(taskOrder.map((id, index) => [id, index]));
   return [...sharedTasksBank, ...newTasks].filter(task => {
-    if (blockTasks[task.id]?.assigned) return true;
+    if (blockTasks[task.id]?.assigned) return getTaskActivity(task, tagIds) === tagId;
     if (task.tagId !== tagId || (task.completed && !base.blockTasks[task.id]?.assigned)) return false;
-    return !isTaskAssignedToOtherActiveBlock(task.id, weekKey, dayId, blockIndex);
+    return !blocked.has(task.id);
   }).sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
 }
 
 function reorderBlockTasks(sourceId, targetId, insertBefore) {
   if (!blockEditDraft || sourceId === targetId) return;
-  const ids = getDraftChecklist(document.getElementById('modalTagSelect').value).map(task => task.id);
+  const ids = getDraftChecklist(blockEditDraft.activeTagId).map(task => task.id);
   if (!ids.includes(sourceId) || !ids.includes(targetId)) return;
   ids.splice(ids.indexOf(sourceId), 1);
   ids.splice(ids.indexOf(targetId) + (insertBefore ? 0 : 1), 0, sourceId);
@@ -626,15 +734,17 @@ function createBankTask(title, tagId) {
   };
 }
 
-function addQuickTaskFromBlock() {
+function addQuickTaskFromBlock(restoreFocus = true) {
   if (!blockEditDraft) return;
   const input = document.getElementById('modalQuickNewTaskInput');
   const title = input.value.trim();
   if (!title) return;
-  const task = createBankTask(title, document.getElementById('modalTagSelect').value);
+  const task = createBankTask(title, blockEditDraft.activeTagId);
   blockEditDraft.newTasks.push(task);
   blockEditDraft.blockTasks[task.id] = { assigned: true, completed: false };
   input.value = '';
-  renderModalBlockTasks();
-  input.focus();
+  if (restoreFocus) {
+    renderModalBlockTasks();
+    input.focus();
+  }
 }

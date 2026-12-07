@@ -284,3 +284,214 @@ test('insights distinguish planned work, recorded focus, and adherence without e
   assert.equal(run('TimeInsights.getStats().adherenceRate'), 100);
   assert.equal(run('TimeInsights.getStats().loggedPomodoroMinutes'), 0);
 });
+
+test('sleep settings reserve both exact periods across midnight and preserve older week schedules', () => {
+  const run = loadCalendar();
+  run(`
+    const options = {
+      ...currentScheduleSettings(), bedtime: '01:00', wakeTime: '08:00',
+      beforeSleepMins: 45, afterWakeMins: 20
+    };
+    const { beforeSleepMins, afterWakeMins, ...legacyOptions } = options;
+    weekSchedules['2026-12-05'] = legacyOptions;
+    Object.assign(AppSettings._data, options);
+    SCHEDULE_METADATA = generateScheduleDefinition();
+    const schedule = getWeekSchedule('2026-12-12');
+    const blockRange = type => {
+      const { startTimeStr, endTimeStr } = schedule.find(block => block.type === type);
+      return startTimeStr + '-' + endTimeStr;
+    };
+  `);
+  assert.equal(run("blockRange('wakeup')"), '08:00-08:20');
+  assert.equal(run("blockRange('winddown')"), '00:15-01:00');
+  assert.equal(run("blockRange('sleep')"), '01:00-08:00');
+  assert.equal(run("schedule.reduce((total, block) => total + block.durationMins, 0)"), 1440);
+  assert.equal(run("schedule.every((block, i) => block.endMin === schedule[(i + 1) % schedule.length].startMin)"), true);
+  assert.equal(run("getWeekSchedule('2026-12-05')[0].type"), 'work');
+  assert.equal(run("generateScheduleDefinition({ ...options, beforeSleepMins: 0, afterWakeMins: 0 }).some(block => ['wakeup', 'winddown'].includes(block.type))"), false);
+  assert.equal(run("validateCalendarBackup(getFullBackupPayload()).beforeSleepMins"), 45);
+  assert.equal(run("validateCalendarBackup(getFullBackupPayload()).afterWakeMins"), 20);
+  assert.equal(run("normalizeScheduleSettings({ ...options, afterWakeMins: 1020 })"), null);
+  assert.equal(run("validateCalendarBackup({ weeksData: {}, settings: legacyOptions }).beforeSleepMins"), null);
+});
+
+test('an open block picker releases a pending task at the scheduled end and can save the new assignment', () => {
+  const run = loadCalendar();
+  run(`
+    navigator.onLine = false;
+    sharedTasksBank = [...DEFAULT_TASK_BANK];
+    const week = '2026-12-05';
+    const previous = getBlockData(week, 'sat', 0);
+    const taskId = 'tsk-6';
+    previous.blockTasks[taskId] = { assigned: true, completed: false };
+    getBlockData(week, 'sat', 999).blockTasks[taskId] = { assigned: true, completed: false };
+    activeModalTarget = { weekKey: week, dayId: 'sat', blockIndex: 2 };
+    const destination = getBlockData(week, 'sat', 2);
+    blockEditDraft = makeBlockEditDraft(destination, getWeekSchedule(week)[2]);
+    const beforeEnd = getCurrentTime(new Date('2026-12-05T13:59:59Z'));
+    const atEnd = getCurrentTime(new Date('2026-12-05T14:00:00Z'));
+    globalThis.getCurrentTime = () => beforeEnd;
+    const draftSelection = { assigned: true, completed: false };
+    blockEditDraft.blockTasks[taskId] = draftSelection;
+  `);
+  assert.equal(run('saveBlockEdits(activeModalTarget, blockEditDraft, {})'), false);
+  run(`
+    delete blockEditDraft.blockTasks[taskId];
+    let visibleTasks = [];
+    document.getElementById = () => ({
+      querySelectorAll: () => visibleTasks.map(task => ({ dataset: { taskId: task.id } })),
+      contains: () => false
+    });
+    globalThis.renderModalBlockTasks = tasks => { visibleTasks = tasks; };
+    refreshOpenBlockChecklist(beforeEnd, week);
+  `);
+  assert.equal(run('visibleTasks.some(task => task.id === taskId)'), false);
+  run('refreshOpenBlockChecklist(atEnd, week)');
+  assert.equal(run('visibleTasks.some(task => task.id === taskId)'), true);
+  run(`
+    globalThis.getCurrentTime = () => atEnd;
+    blockEditDraft.blockTasks[taskId] = draftSelection;
+  `);
+  assert.equal(run('saveBlockEdits(activeModalTarget, blockEditDraft, {})'), true);
+  assert.equal(run('previous.blockTasks[taskId].assigned && destination.blockTasks[taskId].assigned'), true);
+});
+
+test('a block keeps separate activity checklists through Save, reload, and a copied routine', () => {
+  const run = loadCalendar();
+  run(`
+    document.documentElement = { classList: { add() {}, remove() {} } };
+    navigator.onLine = false;
+    loadAppData();
+    globalThis.renderModalBlockTasks = () => {};
+    const input = { value: '' };
+    const fields = {
+      modalQuickNewTaskInput: input, modalTitleInput: { value: 'Parallel work' },
+      modalNotesInput: { value: '' }, modalStatusSelect: { value: 'pending' }
+    };
+    document.getElementById = id => fields[id];
+    const target = { weekKey: getWeekKey(), dayId: 'sat', blockIndex: 0 };
+    const source = getBlockData(target.weekKey, target.dayId, target.blockIndex);
+    const meta = getWeekSchedule(target.weekKey)[target.blockIndex];
+    activeModalTarget = target;
+    blockEditDraft = makeBlockEditDraft(source, meta);
+    addBlockActivity('work');
+    blockEditDraft.blockTasks['tsk-1'] = { assigned: true, completed: true };
+    input.value = 'Run implementation';
+    addBlockActivity('study');
+    blockEditDraft.blockTasks['tsk-3'] = { assigned: true, completed: false };
+    blockEditDraft.blockTasks['tsk-4'] = { assigned: true, completed: false };
+  `);
+  assert.equal(run("getDraftChecklist('work').map(task => task.tagId).join()"), 'work,work,work');
+  assert.equal(run("getDraftChecklist('study').map(task => task.id).join()"), 'tsk-3,tsk-4');
+  run('saveBlockModalChanges(); weeksData = {}; sharedTasksBank = []; loadAppData();');
+  assert.equal(run('getBlockTagIds(getBlockData(target.weekKey, target.dayId, 0)).join()'), 'work,study');
+  assert.equal(run("sharedTasksBank.find(task => task.title === 'Run implementation').tagId"), 'work');
+  assert.equal(run("getBlockData(target.weekKey, target.dayId, 0).blockTasks['tsk-1'].completed"), true);
+  run(`
+    const backup = getFullBackupPayload();
+    const routine = extractRoutineFromWeek(target.weekKey);
+    const copyWeek = getWeekKey(1);
+    applyRoutineToWeek(copyWeek, routine.blocksData);
+    const copy = getBlockData(copyWeek, 'sat', 0);
+  `);
+  assert.notEqual(run('validateCalendarBackup(backup)'), null);
+  assert.equal(run('routine.tagIds.join()'), 'work,study');
+  assert.equal(run('getBlockTagIds(copy).join()'), 'work,study');
+  assert.equal(run("copy.blockTasks['tsk-1'].completed"), false);
+  assert.equal(run("copy.blockTasks['tsk-4'].assigned"), true);
+
+  run(`
+    activeModalTarget = target;
+    blockEditDraft = makeBlockEditDraft(getBlockData(target.weekKey, target.dayId, 0), meta);
+    removeBlockActivity('study');
+    closeEditModal();
+  `);
+  assert.equal(run("getBlockData(target.weekKey, target.dayId, 0).blockTasks['tsk-4'].assigned"), true);
+  run(`
+    activeModalTarget = target;
+    blockEditDraft = makeBlockEditDraft(getBlockData(target.weekKey, target.dayId, 0), meta);
+    removeBlockActivity('study');
+    saveBlockModalChanges();
+  `);
+  assert.equal(run('getBlockTagIds(getBlockData(target.weekKey, target.dayId, 0)).join()'), 'work');
+  assert.equal(run("getBlockData(target.weekKey, target.dayId, 0).blockTasks['tsk-4'].assigned"), false);
+  assert.equal(run("sharedTasksBank.some(task => task.id === 'tsk-4')"), true);
+});
+
+test('shared blocks count their time once and sync added and removed activities', async () => {
+  const run = loadCalendar();
+  await run(`(async () => {
+    customTags = [...DEFAULT_TAGS];
+    const week = getWeekKey();
+    const block = getBlockData(week, 'sat', 0);
+    block.tagId = 'work';
+    block.additionalTagIds = ['study'];
+    globalThis.stats = TimeInsights.getStats();
+
+    let remote = null;
+    let write;
+    globalThis.writes = [];
+    SupabaseSync.client = { from() { return {
+      select() { return this; }, match() { return this; }, eq() { return this; },
+      insert(row) { write = row; return this; }, update(row) { write = row; return this; },
+      maybeSingle() {
+        if (write) {
+          writes.push(write);
+          remote = { ...remote, ...write, updated_at: String(writes.length) };
+          write = null;
+        }
+        return { data: remote, error: null };
+      }
+    }; }};
+    block.updatedAt = await SupabaseSync.upsertBlock(week, 'sat', 0, block, 'add-activity');
+    SupabaseSync.fetchRows = async () => [remote];
+    globalThis.downloaded = (await SupabaseSync.fetchAllBlocks())[week].sat[0];
+    block.additionalTagIds = [];
+    await SupabaseSync.upsertBlock(week, 'sat', 0, block, 'remove-activity');
+    remote = null;
+    await SupabaseSync.upsertBlock(week, 'sat', 0, { tagId: 'work' }, 'single-activity');
+  })()`);
+  assert.equal(run('stats.totalTaggedMinutes'), 90);
+  assert.equal(run('stats.scheduledWorkMinutes'), 90);
+  assert.equal(run('stats.tagBreakdown.map(item => item.minutes).join()'), '45,45');
+  assert.equal(run('getBlockTagIds(downloaded).join()'), 'work,study');
+  assert.equal(run('writes[0].additional_tag_ids.join()'), 'study');
+  assert.equal(run('writes[1].additional_tag_ids.length'), 0);
+  assert.equal(run("Object.hasOwn(writes[2], 'additional_tag_ids')"), false);
+});
+
+test('overnight assignments remain blocked until the next calendar date reaches their end', () => {
+  const run = loadCalendar();
+  run(`
+    const previousWeek = '2026-11-28';
+    const currentWeek = '2026-12-05';
+    weekSchedules[previousWeek] = { ...currentScheduleSettings(), wakeTime: '12:00', bedtime: '04:00' };
+    const source = getWeekSchedule(previousWeek).find(block => block.endTimeStr === '01:30');
+    getBlockData(previousWeek, 'fri', source.blockIndex).blockTasks['tsk-6'] = { assigned: true, completed: false };
+    const target = { weekKey: currentWeek, dayId: 'sat', blockIndex: 0 };
+  `);
+  assert.equal(run("getTasksAssignedToOtherActiveBlocks(target, { todayDayId: 'sat', totalMinutesOfDay: 89 }, currentWeek).has('tsk-6')"), true);
+  assert.equal(run("getTasksAssignedToOtherActiveBlocks(target, { todayDayId: 'sat', totalMinutesOfDay: 90 }, currentWeek).has('tsk-6')"), false);
+});
+
+test('saving sleep settings validates both inputs and persists them through the preferences entry point', () => {
+  const run = loadCalendar();
+  run(`
+    navigator.onLine = false;
+    const fields = Object.fromEntries(Object.entries({
+      settingsBeforeSleepInput: '40', settingsAfterWakeInput: '1000',
+      settingsWorkBlockInput: '90', settingsBreakBlockInput: '30',
+      settingsBedtimeInput: '23:30', settingsWakeTimeInput: '07:30'
+    }).map(([id, value]) => [id, { value, validity: { badInput: false } }]));
+    document.getElementById = id => fields[id] || null;
+    document.querySelector = () => null;
+  `);
+  assert.equal(run('saveSettingsModalChanges()'), false);
+  assert.equal(run("AppSettings.get('afterWakeMins')"), 0);
+  run("fields.settingsAfterWakeInput.value = '25'");
+  assert.equal(run('saveSettingsModalChanges()'), true);
+  assert.equal(run('SCHEDULE_METADATA[0].durationMins'), 25);
+  assert.equal(run("SCHEDULE_METADATA.find(block => block.type === 'winddown').durationMins"), 40);
+  assert.equal(run("JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)).beforeSleepMins"), 40);
+  assert.equal(run("PendingSyncManager.getQueue().find(action => action.type === 'upsert_settings').data.afterWakeMins"), 25);
+});

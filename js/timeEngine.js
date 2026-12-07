@@ -2,8 +2,7 @@
    Time Engine & Live Clock (Configurable Timezone & Calendar)
    ===================================================================== */
 
-function getCurrentTime() {
-  const now = new Date();
+function getCurrentTime(now = new Date()) {
   const timeZone = (typeof AppSettings !== 'undefined' && AppSettings.getTimezone)
     ? AppSettings.getTimezone()
     : (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
@@ -56,6 +55,7 @@ function getCurrentTime() {
   const gregorianDateStr = gregorianFormatter.format(now);
 
   return {
+    now,
     hours,
     minutes,
     seconds,
@@ -198,7 +198,7 @@ function updateLiveIranTicker() {
   if (timeEl) timeEl.textContent = I18N.digits(currentTime.timeString);
   if (dateEl) dateEl.textContent = persianCalendar ? currentTime.persianDateStr : currentTime.gregorianDateStr;
 
-  const currentWeek = getWeekKey();
+  const currentWeek = getWeekKey(0, currentTime.now);
   const active = getActiveCalendarBlock(currentTime, currentWeek);
   renderOverviewBlock(document.getElementById('activeBlockBadge'), active);
   const schedule = getWeekSchedule(currentWeek);
@@ -217,6 +217,7 @@ function updateLiveIranTicker() {
     action.textContent = I18N.t(active?.meta.type === 'work' ? (timerIsActive ? 'ui_timer_details' : 'ui_focus_start') : 'ui_edit');
   }
   refreshActiveRingInViews(active);
+  refreshOpenBlockChecklist(currentTime, currentWeek);
 }
 
 function getBlockDisplayTitle(block) {
@@ -228,7 +229,7 @@ function getBlockDisplayTitle(block) {
     const task = sharedTasksBank.find(entry => entry.id === id);
     if (task) return task.title;
   }
-  return '';
+  return getBlockTagIds(block).filter(id => id !== 'misc').map(id => I18N.tagName(getTagById(id))).join(' · ');
 }
 
 function renderOverviewBlock(element, target) {

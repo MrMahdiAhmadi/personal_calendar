@@ -29,6 +29,7 @@ create table if not exists public.planner_blocks (
   title text default '' not null,
   status text default 'pending' not null,
   tag_id text default 'misc',
+  additional_tag_ids text[] default '{}' not null,
   notes text default '' not null,
   block_tasks jsonb default '{}'::jsonb not null,
   task_order jsonb default '[]'::jsonb not null,

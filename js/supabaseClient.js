@@ -158,7 +158,8 @@ const SupabaseSync = {
       if (!isCalendarWeekKey(row.week_key) || !DAYS_OF_WEEK.some(day => day.id === row.day_id)) continue;
       (result[row.week_key] ??= {});
       (result[row.week_key][row.day_id] ??= {})[row.block_index] = {
-        title: row.title, status: row.status, tagId: row.tag_id || 'misc', notes: row.notes,
+        title: row.title, status: row.status, tagId: row.tag_id || 'misc',
+        additionalTagIds: row.additional_tag_ids || [], notes: row.notes,
         blockTasks: row.block_tasks, taskOrder: row.task_order, pomodoro: row.pomodoro,
         updatedAt: row.updated_at
       };
@@ -169,16 +170,20 @@ const SupabaseSync = {
   async upsertBlock(weekKey, dayId, blockIndex, block, actionId) {
     const match = { week_key: weekKey, day_id: dayId, block_index: blockIndex };
     const table = () => this.client.from('planner_blocks');
-    const existing = await this.result(table().select('updated_at,mutation_id').match(match).maybeSingle());
+    const existing = await this.result(table().select('*').match(match).maybeSingle());
     if (existing?.mutation_id === actionId) return existing.updated_at;
     const conflict = () => Object.assign(new Error('A different device changed this block'), { code: 'calendar_conflict' });
     if ((existing?.updated_at || null) !== (block.updatedAt || null)) throw conflict();
 
+    const [tagId, ...additionalTagIds] = getBlockTagIds(block);
     const row = {
-      ...match, title: block.title || '', status: block.status || 'pending', tag_id: block.tagId || 'misc',
+      ...match, title: block.title || '', status: block.status || 'pending', tag_id: tagId,
       notes: block.notes || '', block_tasks: block.blockTasks || {}, task_order: block.taskOrder || [],
       pomodoro: block.pomodoro || { sessions: 0, totalFocusMinutes: 0 }, mutation_id: actionId
     };
+    if (additionalTagIds.length || existing?.additional_tag_ids?.length) {
+      row.additional_tag_ids = additionalTagIds;
+    }
     let saved;
     try {
       const query = existing
@@ -187,6 +192,9 @@ const SupabaseSync = {
       saved = await this.result(query.select('updated_at').maybeSingle());
     } catch (error) {
       if (error.code === '23505') throw conflict();
+      if (error.code === 'PGRST204' && error.message?.includes('additional_tag_ids')) {
+        throw Object.assign(new Error('Block activity migration required'), { code: 'calendar_activity_schema' });
+      }
       throw error;
     }
     if (!saved) throw conflict();

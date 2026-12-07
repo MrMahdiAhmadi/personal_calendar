@@ -36,6 +36,7 @@ const TimeInsights = {
     let loggedPomodoroMinutes = 0;
     let totalAssignedTasks = 0;
     let completedAssignedTasks = 0;
+    let hasSharedBlocks = false;
 
     // Tag duration map: { [tagId]: { minutes: number, completedMinutes: number, blocksCount: number } }
     const tagStats = {};
@@ -57,11 +58,10 @@ const TimeInsights = {
           const blk = dayData[meta.blockIndex];
           const isCompleted = blk && blk.status === 'completed';
           const isWork = meta.type === 'work';
-          const isWinddown = meta.type === 'winddown';
+          const isSleepRoutine = meta.type === 'winddown' || meta.type === 'wakeup';
 
-          const planned = !!(blk?.title || blk?.notes || blk?.status === 'completed' ||
-            blk?.status === 'skipped' || blk?.status === 'in-progress' || Object.values(blk?.blockTasks || {}).some(task => task.assigned));
-          if (planned && (isWork || isWinddown) && isBlockTimePassed(wk, day.id, meta.blockIndex, time, currentWeek)) {
+          const planned = hasBlockPlan(blk) || ['completed', 'skipped', 'in-progress'].includes(blk?.status);
+          if (planned && (isWork || isSleepRoutine) && isBlockTimePassed(wk, day.id, meta.blockIndex, time, currentWeek)) {
             totalAwakeBlocks++;
             if (isCompleted) {
               completedAwakeBlocks++;
@@ -94,22 +94,23 @@ const TimeInsights = {
               });
             }
 
-            // Tag tracking for awake blocks or work/winddown
-            if ((isWork || isWinddown) && planned) {
-              const tid = blk.tagId || 'misc';
-              if (!tagStats[tid]) {
-                const foundTag = getTagById(tid);
-                tagStats[tid] = {
-                  tag: foundTag,
+            // Tag tracking for awake blocks or work and sleep routines
+            if ((isWork || isSleepRoutine) && planned) {
+              const tagIds = getBlockTagIds(blk);
+              if (tagIds.length > 1) hasSharedBlocks = true;
+              const minutesPerTag = Math.floor(meta.durationMins / tagIds.length);
+              const remainder = meta.durationMins % tagIds.length;
+              for (const [index, tagId] of tagIds.entries()) {
+                const stats = tagStats[tagId] ??= {
+                  tag: getTagById(tagId),
                   minutes: 0,
                   completedMinutes: 0,
                   blocksCount: 0
                 };
-              }
-              tagStats[tid].minutes += meta.durationMins;
-              tagStats[tid].blocksCount++;
-              if (isCompleted) {
-                tagStats[tid].completedMinutes += meta.durationMins;
+                const minutes = minutesPerTag + (index < remainder ? 1 : 0);
+                stats.minutes += minutes;
+                stats.blocksCount++;
+                if (isCompleted) stats.completedMinutes += minutes;
               }
             }
           }
@@ -154,6 +155,7 @@ const TimeInsights = {
       completedAssignedTasks,
       taskCompletionRate,
       tagBreakdown,
+      hasSharedBlocks,
       totalTaggedMinutes
     };
   },
@@ -309,6 +311,7 @@ const TimeInsights = {
             </div>
             <span class="text-[11px] text-slate-400 font-mono">${number((stats.totalTaggedMinutes / 60).toFixed(1))} ${I18N.t('insights_hours_short')} ${I18N.t('ui_insights_plan_total')}</span>
           </div>
+          ${stats.hasSharedBlocks ? `<p class="text-[11px] text-slate-500 dark:text-slate-400">${I18N.t('insights_shared_blocks')}</p>` : ''}
 
           <!-- Multi-Color Distribution Bar -->
           <div class="w-full h-3 rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800 shadow-inner">

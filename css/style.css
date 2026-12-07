@@ -430,12 +430,27 @@ body.dialog-open {
   color: inherit;
 }
 
+.matrix-cell-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .matrix-cell-title {
+  display: block;
   overflow: hidden;
   overflow-wrap: anywhere;
   line-height: 1.25;
   max-height: 2.5em;
-  flex: 1;
+}
+
+.matrix-cell-activities {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .675rem;
+  font-weight: 500;
+  color: var(--planner-muted);
 }
 
 .matrix-count {

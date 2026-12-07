@@ -1,95 +1,68 @@
-# 24-Hour Time Blocking Weekly Planner ⏱️
-> A responsive, ultradian-rhythm weekly time blocking planner with customizable intervals, category task banks, integrated Pomodoro timer, and cloud sync.
+<p align="center">
+  <img src="icons/icon-192.png" width="64" height="64" alt="">
+</p>
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-2ea44f?style=for-the-badge&logo=github)](https://mrmahdiahmadi.github.io/personal_calendar/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
-[![Supabase](https://img.shields.io/badge/Database-Supabase-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com)
+<h1 align="center">Personal Calendar</h1>
 
-[**English**](#english) | [**فارسی (Persian)**](#فارسی-persian)
+<p align="center">
+  A 24-hour weekly planner for time blocks, tasks, and focus sessions.
+</p>
 
----
+<p align="center">
+  <strong><a href="https://mrmahdiahmadi.github.io/personal_calendar/">Open the planner ↗</a></strong>
+  · <a href="#quick-start">Quick start</a>
+  · <a href="#storage-and-optional-sync">Storage &amp; sync</a>
+  · <a href="#فارسی" lang="fa">فارسی</a>
+</p>
 
-<a name="english"></a>
-## 🌐 English
+![Weekly planner in dark mode, showing today's active block and a week of sample tasks](docs/images/weekly-planner.webp)
 
-### 🚀 Live Demo
-👉 **[https://mrmahdiahmadi.github.io/personal_calendar/](https://mrmahdiahmadi.github.io/personal_calendar/)**
+## Plan your week
 
-### Overview
-A clean, focused weekly planner built around rhythmic time blocking. It helps you organize your 24-hour routine through alternating work sprints and recovery breaks, with customizable intervals, integrated focus timers, and cross-device sync.
+- **Schedule your time.** Switch between a Saturday–Friday week grid and daily views. Set work and break lengths (90 and 30 minutes by default), bedtime, wake time, and buffers before bed and after waking.
+- **Turn plans into checklists.** Organize tasks by category in the Task Bank. Add several activities to one block and give each activity its own checklist.
+- **Focus and review.** Start a Pomodoro from a block, then use Time Insights to compare scheduled work, recorded focus time, and completed blocks.
+- **Reuse your routine.** Copy last week's plan or save a weekly template. Weeks with saved plans retain the schedule they were created with.
 
-### Key Features
-- **⚙️ Customizable Block Intervals:** Personalize work (10–180 min) and break (5–60 min) lengths with automatic 24-hour cycle regeneration (defaults to 90m work / 30m break ultradian rhythm).
-- **⏱️ Persistent Floating Pomodoro & Calendar Break Sync:** Run focus sessions directly inside any time block with a persistent floating timer bar across the planner, live countdown in tab title, Web Notifications, and automatic transition into the schedule's next calendar break block.
-- **📱 Mobile Bottom Navigation & Ergonomic UX:** One-handed mobile experience with quick thumb-reach navigation (Today, Week Matrix, Tasks Bank, Time Insights) and a decluttered top header.
-- **📊 Time Insights & Analytics:** Visual feedback dashboard breaking down deep work hours, category time distribution charts, and schedule adherence commitment rates for the current week and previous four calendar weeks including the selected week.
-- **📱 PWA & Offline-First:** Local editing after first load, installable as a native-like app on desktop and mobile with instant local persistence.
-- **🔄 Flexible Matrix & Daily Views:** Switch seamlessly between a high-density 7-day matrix view and focused daily views.
-- **🛠️ Consolidated Unified Settings:** Organized modal tab system for preferences, Supabase cloud sync, JSON backups, and custom category tags.
-- **📋 Category Task Bank & Sub-tasks:** Organize backlog tasks by color-coded domains and link them directly as checklists within time blocks.
-- **☁️ Cloud Sync via Supabase:** Optional synchronization across your devices using your own free Supabase database.
-- **🌐 Bilingual & Themed:** Full English (LTR) and Persian (RTL) support with dark and light themes.
+The planner supports English and Persian (RTL), Gregorian and Solar Hijri dates, and light and dark themes. It can be installed as a web app and works offline after the initial online load.
 
-### Quick Start
-Open `index.html` in any browser, or run locally:
+## Quick start
 
-```bash
+Open the hosted planner and start scheduling. Your data is saved in the current browser by default, with no sign-up required. To run it locally, serve the repository from its root with Python 3.
+
+```sh
 python3 -m http.server 8000
 ```
 
----
+Open [localhost:8000](http://localhost:8000).
 
-<a name="فارسی-persian"></a>
-## 🇮🇷 فارسی (Persian)
+## فارسی
 
-### 🚀 دموی آنلاین (Live Demo)
-👉 **[https://mrmahdiahmadi.github.io/personal_calendar/](https://mrmahdiahmadi.github.io/personal_calendar/)**
+<div dir="rtl" lang="fa">
 
-### معرفی
-برنامه‌ای ساده و متمرکز برای مدیریت و زمان‌بندی هفتگی ۲۴ ساعته بر پایه چرخه‌های متناوب کار و استراحت؛ همراه با تایمر تمرکز، امکان شخصی‌سازی بازه‌های زمانی و همگام‌سازی ابری بین دستگاه‌ها.
+**تقویم شخصی** یک برنامه‌ریز هفتگی ۲۴ ساعته برای زمان‌بندی کارها، ساخت چک‌لیست و ثبت زمان تمرکز است.
 
-### قابلیت‌های اصلی
-- **⚙️ شخصی‌سازی بازه‌های کار و استراحت:** امکان تغییر دلخواه مدت زمان کار (۱۰ تا ۱۸۰ دقیقه) و استراحت (۵ تا ۶۰ دقیقه) با محاسبه خودکار چرخه‌ها (به‌صورت پیش‌فرض ریتم اولترادیان ۹۰/۳۰).
-- **⏱️ تایمر شناور پومودورو و هماهنگی با بلوک استراحت تقویم:** اجرای سشن‌های تمرکز با نوار شناور و پیوسته در تمام صفحات، نمایش زنده در عنوان تب مرورگر، نوتیفیکیشن دسکتاپ و ورود خودکار به بلوک استراحت بعدی تقویم در پایان چرخه‌ها.
-- **📱 ناوبری ارگونومیک پایین صفحه برای موبایل:** دسترسی سریع و آسان با انگشت شست به ۴ بخش کلیدی (نمای امروز، جدول هفته، بانک تسک‌ها، گزارش و تحلیل) همراه با هدر خلوت و بدون بار شناختی.
-- **📊 گزارش و تحلیل زمان (Time Insights):** داشبورد تحلیلی و انگیزشی برای نمایش ساعت‌های کار عمیق، نمودار توزیع حوزه‌ها و تگ‌ها، و نرخ تعهد به چرخه‌ها در هفتهٔ انتخابی یا چهار هفته.
-- **📱 اپلیکیشن تحت‌وب (PWA) و کارکرد آفلاین:** قابلیت نصب روی موبایل و دسکتاپ و ذخیره آنی داده‌ها در حافظه مرورگر بدون نیاز به اینترنت.
-- **🔄 نماهای متنوع ماتریسی و روزانه:** جابه‌جایی سریع بین نمای کلی جدول ۷ روز هفته و نماهای متمرکز روزانه.
-- **🛠️ پنل تنظیمات یکپارچه و تب‌بندی‌شده:** تجمیع تمام تنظیمات عمومی، اتصال به دیتابیس ابری Supabase، پشتیبان‌گیری فایل‌ها و مدیریت برچسب‌ها در یک بخش واحد.
-- **📋 بانک تسک‌های حوزه‌ها و چک‌لیست:** دسته‌بندی تسک‌ها در حوزه‌های رنگی مختلف و انتساب آسان آن‌ها به بلاک‌های زمانی.
-- **☁️ همگام‌سازی ابری اختیاری با Supabase:** امکان اتصال امن و همگام‌سازی داده‌ها بین لپ‌تاپ و گوشی.
-- **🌐 دو زبانه و دارای تم:** پشتیبانی کامل از زبان‌های فارسی (راست‌چین) و انگلیسی (چپ‌چین) همراه با حالت‌های دارک و لایت.
+- **برنامه‌ریزی روز و هفته.** بین نمای روزانه و جدول شنبه تا جمعه جابه‌جا شوید. مدت کار و استراحت (پیش‌فرض ۹۰ و ۳۰ دقیقه)، زمان خواب و بیداری و بازه‌های قبل و بعد از خواب قابل تنظیم‌اند.
+- **چند فعالیت در یک بازه.** کارها را در بانک کارها دسته‌بندی کنید و برای هر فعالیت در یک بازه، چک‌لیست جداگانه بسازید.
+- **تمرکز و مرور.** تایمر پومودورو را از داخل یک بازه شروع کنید و در گزارش زمان، برنامهٔ کاری، زمان تمرکز ثبت‌شده و بازه‌های تکمیل‌شده را ببینید.
+- **استفادهٔ دوباره از برنامه.** برنامهٔ هفتهٔ قبل را کپی کنید یا آن را به‌عنوان الگو ذخیره کنید. ساعت‌بندی هفته‌هایی که قبلاً ذخیره شده‌اند حفظ می‌شود.
 
-### اجرای محلی
-فایل `index.html` را در مرورگر باز کنید یا با دستور زیر اجرا نمایید:
+برنامه از رابط فارسی راست‌چین و انگلیسی، تقویم شمسی و میلادی و حالت روشن و تاریک پشتیبانی می‌کند. می‌توانید آن را به‌صورت وب‌اپ نصب کنید و پس از اولین بارگذاری آنلاین، آفلاین از آن استفاده کنید.
 
-```bash
-python3 -m http.server 8000
-```
+[برنامه را باز کنید](https://mrmahdiahmadi.github.io/personal_calendar/) یا طبق [راهنمای اجرای محلی](#quick-start) آن را روی رایانهٔ خود اجرا کنید. ثبت‌نام لازم نیست و داده‌ها به‌صورت پیش‌فرض در همان مرورگر ذخیره می‌شوند. پیش از پاک‌کردن داده‌های مرورگر یا تعویض دستگاه، از بخش **تنظیمات ← پشتیبان و پاکسازی** نسخهٔ JSON بگیرید. برای اتصال چند دستگاه، [راهنمای همگام‌سازی با Supabase](#storage-and-optional-sync) را ببینید.
 
----
-
-## 📄 License
-This project is open-source under the [MIT License](LICENSE).
-
----
-
-Personal project (vibe-coded). Made it public just to host on GitHub Pages.
+</div>
 
 ## Storage and optional sync
 
-The app is a static site for personal use. You can open it and use it immediately
-without signing up. Calendar data is stored in the current browser by default.
-Export a JSON backup before clearing browser storage or changing devices.
+Use **Settings → Backup & Data** to export or restore a JSON backup. Export a copy before clearing browser storage or moving to a different browser or device.
 
-Optional Supabase sync connects each browser directly to **your own** Supabase
-project. The hosted calendar provides no shared database. You manage your project's
-access, service settings, backups, and data.
+### Set up Supabase
 
-1. For a new database, run [`supabase/schema.sql`](supabase/schema.sql) in its SQL Editor.
-   If upgrading an existing database, export and verify a backup first.
-2. Run [data migration 001](supabase/migrations/001_calendar_data.sql).
-3. Generate a private device key on your own computer:
+Each browser connects directly to your own Supabase project. Run the SQL scripts in your project's SQL Editor. Before upgrading an existing database, export and verify a backup. If migrations 001 and 002 are already in place, go straight to step 4.
+
+1. For a new database, run [the base schema](supabase/schema.sql). Then apply [migration 001](supabase/migrations/001_calendar_data.sql) if it hasn't already been run.
+2. Generate a private calendar device key and its SHA-256 hash. Save the device key in your password manager.
 
    ```sh
    device_key=$(openssl rand -hex 32)
@@ -97,30 +70,19 @@ access, service settings, backups, and data.
    printf '%s' "$device_key" | shasum -a 256
    ```
 
-   Save the key in your password manager and copy only the SHA-256 value (the first
-   field of the second command's output). At the top of
-   [access migration 002](supabase/migrations/002_calendar_device_access.sql), add
-   the commented `set_config` statement with that hash and run both together in
-   SQL Editor. The database stores the hash. Anonymous requests without the matching
-   device key cannot read or change calendar rows. To rotate access, generate a
-   new key and rerun migration 002 with its hash.
-4. In the calendar's **Settings → Cloud Sync**, enter the URL and **publishable**
-   key from your own project, plus your own device key. Repeat once per browser.
-   Keep administrative Supabase keys in the dashboard. Browser connection settings
-   are outside the GitHub repository and are excluded from JSON backups.
+3. Copy the hash from the first field of the last command's output. Fill it into the commented `set_config` statement at the top of [migration 002](supabase/migrations/002_calendar_device_access.sql), uncomment the statement, and run it together with the migration. The database stores the hash and requires the matching device key for calendar access. To rotate access, rerun migration 002 with the new hash and update each browser.
+4. If the database was created with an older schema, apply [migration 003](supabase/migrations/003_block_activities.sql) to sync multiple activities per block. The current base schema already includes this field.
+5. In each browser, enter your project URL, its **publishable** key, and your private calendar device key under **Settings → Cloud Sync**. Keep administrative keys in the Supabase dashboard. Connection settings are excluded from JSON backups.
 
-Sync sends queued edits when online and downloads changes at startup, on reconnect,
-or on manual sync. Use the JSON backup to move data when cloud sync is disabled.
+### How sync handles edits and restores
 
-A populated week keeps the work, break, and sleep settings it used when first saved.
-Changes to those settings are used by weeks that do not yet have a saved schedule.
-Legacy installations had no per-week schedule history. Migration uses the settings
-available at migration time for old records and retains conflicting originals for recovery.
+- Edits queue locally and upload when you're online. The planner downloads changes at startup, on reconnect, or when you sync manually.
+- A backup restores locally first. Open **Settings → Cloud Sync** to upload the restored copy explicitly or switch back to the cloud copy.
+- If two devices edit the same block, the cloud copy and the queued local edit are preserved. Choosing the cloud copy places the previous local snapshot and its queued edits in the recovery section of the next JSON export.
+- Older data without saved week schedules uses the settings available at migration time. Conflicting originals are kept for recovery.
 
-Backup restore loads the selected copy locally. If cloud sync is configured, use Cloud
-Sync settings to upload the restored copy explicitly or switch back to the server copy.
-When a block has changed on two devices, the server copy and the queued local edit
-remain available. Choosing the cloud copy puts the previous local snapshot and its
-queued edits in the recovery section of the next JSON export.
+## Tests
 
-Run the local regression checks with `node --test tests/calendar.test.cjs`.
+```sh
+node --test tests/calendar.test.cjs
+```

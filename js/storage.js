@@ -64,14 +64,14 @@ const AppSettings = {
 /* Application State */
 let customTags = [];
 let sharedTasksBank = []; // Array of { id, tagId, title, completed, completedAt }
-let weeklyTemplates = []; // Array of { id, name, createdAt, blocksData: { dayId: { blockIndex: { title, tagId, notes, blockTasks } } } }
+let weeklyTemplates = []; // Array of { id, name, createdAt, blocksData }
 let weekOffset = 0;
 let selectedDayId = 'sat';
 let currentViewMode = 'weekly';
 let hideBreaks = false;
 let activeHubFilterTag = 'all';
 
-// weeksData[weekKey][dayId][blockIndex] = { title, status, tagId, notes, blockTasks }
+// Blocks store the first category as tagId so existing blocks still open as before.
 let weeksData = {};
 
 let weekSchedules = {};
@@ -82,18 +82,23 @@ function currentScheduleSettings() {
     workBlockMins: AppSettings.get('workBlockMins'),
     breakBlockMins: AppSettings.get('breakBlockMins'),
     bedtime: AppSettings.get('bedtime'),
-    wakeTime: AppSettings.get('wakeTime')
+    wakeTime: AppSettings.get('wakeTime'),
+    beforeSleepMins: AppSettings.get('beforeSleepMins'),
+    afterWakeMins: AppSettings.get('afterWakeMins')
   };
 }
 
 function normalizeScheduleSettings(value) {
   if (!value || typeof value !== 'object') return null;
-  const { workBlockMins, breakBlockMins, bedtime, wakeTime } = value;
+  const { workBlockMins, breakBlockMins, bedtime, wakeTime,
+    beforeSleepMins = DEFAULT_SETTINGS.beforeSleepMins,
+    afterWakeMins = DEFAULT_SETTINGS.afterWakeMins } = value;
   const validTime = time => typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
   if (!Number.isInteger(workBlockMins) || workBlockMins < 10 || workBlockMins > 180 ||
       !Number.isInteger(breakBlockMins) || breakBlockMins < 5 || breakBlockMins > 60 ||
-      !validTime(bedtime) || !validTime(wakeTime) || bedtime === wakeTime) return null;
-  return { workBlockMins, breakBlockMins, bedtime, wakeTime };
+      !validTime(bedtime) || !validTime(wakeTime) || bedtime === wakeTime ||
+      !validSleepBuffers(beforeSleepMins, afterWakeMins, minutesAwake(bedtime, wakeTime))) return null;
+  return { workBlockMins, breakBlockMins, bedtime, wakeTime, beforeSleepMins, afterWakeMins };
 }
 
 function getWeekSchedule(weekKey) {
@@ -101,9 +106,7 @@ function getWeekSchedule(weekKey) {
   if (!config) return SCHEDULE_METADATA;
   const signature = JSON.stringify(config);
   if (!scheduleCache.has(signature)) {
-    scheduleCache.set(signature, generateScheduleDefinition(
-      config.workBlockMins, config.breakBlockMins, config.bedtime, config.wakeTime
-    ));
+    scheduleCache.set(signature, generateScheduleDefinition(config));
   }
   return scheduleCache.get(signature);
 }
@@ -112,9 +115,20 @@ function saveWeekSchedules() {
   SafeStorage.setItem(CONFIG.WEEK_SCHEDULES_KEY, JSON.stringify(weekSchedules));
 }
 
+function getBlockTagIds(block) {
+  const additional = Array.isArray(block?.additionalTagIds) ? block.additionalTagIds : [];
+  return [...new Set([block?.tagId || 'misc', ...additional])];
+}
+
+function hasBlockPlan(block) {
+  return !!block && (Boolean(block.title?.trim() || block.notes?.trim()) ||
+    getBlockTagIds(block).some(id => id !== 'misc') ||
+    Object.values(block.blockTasks || {}).some(task => task.assigned));
+}
+
 function isRecordedBlock(block) {
   return !!(block?.title || block?.notes || block?.updatedAt ||
-    (block?.status && block.status !== 'pending') || (block?.tagId && block.tagId !== 'misc') ||
+    (block?.status && block.status !== 'pending') || getBlockTagIds(block).some(id => id !== 'misc') ||
     Object.keys(block?.blockTasks || {}).length || block?.pomodoro?.sessions || block?.pomodoro?.totalFocusMinutes);
 }
 
@@ -425,9 +439,14 @@ async function triggerDatabaseSync(interactive = false, pull = true, acceptEmpty
     if (interactive) showToast(I18N.t('toast_sync_manual_success'));
     return true;
   } catch (error) {
-    SupabaseSync.setStatus(error.code === 'calendar_conflict' ? 'conflict' : error.code === 'calendar_device_access' ? 'device-access' : 'error');
+    const status = {
+      calendar_conflict: 'conflict', calendar_device_access: 'device-access', calendar_activity_schema: 'activity-schema'
+    }[error.code] || 'error';
+    SupabaseSync.setStatus(status);
     if (interactive) {
-      const key = { conflict: 'cloud_conflict', 'device-access': 'cloud_device_access' }[SupabaseSync.status] || 'cloud_error';
+      const key = {
+        conflict: 'cloud_conflict', 'device-access': 'cloud_device_access', 'activity-schema': 'cloud_activity_schema'
+      }[status] || 'cloud_error';
       showToast(I18N.t(key));
     }
     return false;
@@ -522,6 +541,20 @@ async function syncFromSupabase(acceptEmpty = false) {
         AppSettings.set('wakeTime', rawWake);
         scheduleNeedsRebuild = true;
       }
+      const awakeMins = minutesAwake(AppSettings.get('bedtime'), AppSettings.get('wakeTime'));
+      let { beforeSleepMins = AppSettings.get('beforeSleepMins'),
+        afterWakeMins = AppSettings.get('afterWakeMins') } = cloudSettings;
+      if (!validSleepBuffers(beforeSleepMins, afterWakeMins, awakeMins)) {
+        ({ beforeSleepMins, afterWakeMins } = currentScheduleSettings());
+        if (!validSleepBuffers(beforeSleepMins, afterWakeMins, awakeMins)) {
+          ({ beforeSleepMins, afterWakeMins } = DEFAULT_SETTINGS);
+        }
+      }
+      for (const [name, value] of Object.entries({ beforeSleepMins, afterWakeMins })) {
+        if (AppSettings.get(name) === value) continue;
+        AppSettings.set(name, value);
+        scheduleNeedsRebuild = true;
+      }
       if (typeof rawTz === 'string' && (rawTz === 'system' || validateTimezoneIdentifier(rawTz)) && rawTz !== AppSettings.get('timezone')) {
         AppSettings.set('timezone', rawTz);
         changed = true;
@@ -552,12 +585,7 @@ async function syncFromSupabase(acceptEmpty = false) {
       saveWeekSchedules();
 
       if (scheduleNeedsRebuild && typeof generateScheduleDefinition === 'function') {
-        SCHEDULE_METADATA = generateScheduleDefinition(
-          AppSettings.get('workBlockMins'),
-          AppSettings.get('breakBlockMins'),
-          AppSettings.get('bedtime'),
-          AppSettings.get('wakeTime')
-        );
+        SCHEDULE_METADATA = generateScheduleDefinition();
         changed = true;
 
         const workInput = document.getElementById('settingsWorkBlockInput');
@@ -568,6 +596,7 @@ async function syncFromSupabase(acceptEmpty = false) {
         if (breakInput) breakInput.value = AppSettings.get('breakBlockMins');
         if (bedInput) bedInput.value = AppSettings.get('bedtime');
         if (wakeInput) wakeInput.value = AppSettings.get('wakeTime');
+        populateSleepBufferInputs();
         if (typeof updateSettingsCyclesHelper === 'function') updateSettingsCyclesHelper();
       }
     }
@@ -682,32 +711,17 @@ function saveTemplatesData(templateToSync = null) {
   }
 }
 
-// Check if a week has any user-entered content (titles, notes, or tasks)
 function getWeekDataSummary(weekKey) {
-  const week = weeksData[weekKey];
-  if (!week) return { count: 0, tagIds: [] };
-
   let count = 0;
-  const tagSet = new Set();
-
-  DAYS_OF_WEEK.forEach(day => {
-    const dayData = week[day.id];
-    if (dayData) {
-      Object.keys(dayData).forEach(bIdx => {
-        const blk = dayData[bIdx];
-        if (!blk) return;
-        const hasTitle = blk.title && blk.title.trim() !== '';
-        const hasNotes = blk.notes && blk.notes.trim() !== '';
-        const assignedTasks = Object.keys(blk.blockTasks || {}).filter(k => blk.blockTasks[k].assigned);
-        if (hasTitle || hasNotes || assignedTasks.length > 0) {
-          count++;
-          if (blk.tagId) tagSet.add(blk.tagId);
-        }
-      });
+  const tags = new Set();
+  for (const day of Object.values(weeksData[weekKey] || {})) {
+    for (const block of Object.values(day)) {
+      if (!hasBlockPlan(block)) continue;
+      count++;
+      getBlockTagIds(block).forEach(id => tags.add(id));
     }
-  });
-
-  return { count, tagIds: Array.from(tagSet) };
+  }
+  return { count, tagIds: [...tags] };
 }
 
 function hasWeekData(weekKey) {
@@ -729,15 +743,10 @@ function extractRoutineFromWeek(sourceWeekKey) {
     const dayData = sourceWeek[day.id] || {};
     Object.keys(dayData).forEach(bIdx => {
       const blk = dayData[bIdx];
-      if (!blk) return;
-      const hasTitle = blk.title && blk.title.trim() !== '';
-      const hasNotes = blk.notes && blk.notes.trim() !== '';
-      const assignedTasks = Object.keys(blk.blockTasks || {}).filter(k => blk.blockTasks[k].assigned);
-
-      // Only copy blocks that user has customized or given title/notes/tasks
-      if (hasTitle || hasNotes || assignedTasks.length > 0 || (blk.tagId && blk.tagId !== 'misc')) {
+      if (hasBlockPlan(blk)) {
+        const tagIds = getBlockTagIds(blk);
         totalBlocks++;
-        if (blk.tagId) tagSet.add(blk.tagId);
+        tagIds.forEach(id => tagSet.add(id));
 
         // Sanitize block tasks: keep assigned flag, set completed to false
         const cleanTasks = {};
@@ -755,7 +764,8 @@ function extractRoutineFromWeek(sourceWeekKey) {
         routine[day.id][bIdx] = {
           title: blk.title || '',
           status: 'pending', // always start fresh!
-          tagId: blk.tagId || 'misc',
+          tagId: tagIds[0],
+          additionalTagIds: tagIds.slice(1),
           notes: blk.notes || '',
           blockTasks: cleanTasks,
           taskOrder: Array.isArray(blk.taskOrder) ? [...blk.taskOrder] : [],
@@ -789,10 +799,12 @@ function applyRoutineToWeek(targetWeekKey, routineBlocksData) {
       const blk = dayRoutine[bIdx];
       const parsedIdx = parseInt(bIdx, 10);
       // Clone deeply to avoid reference mutations
+      const [tagId, ...additionalTagIds] = getBlockTagIds(blk);
       const blockObj = {
         title: blk.title || '',
         status: 'pending',
-        tagId: blk.tagId || 'misc',
+        tagId,
+        additionalTagIds,
         notes: blk.notes || '',
         blockTasks: JSON.parse(JSON.stringify(blk.blockTasks || {})),
         taskOrder: Array.isArray(blk.taskOrder) ? [...blk.taskOrder] : [],

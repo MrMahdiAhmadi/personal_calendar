@@ -3,7 +3,7 @@
    Caches local files and external CDN dependencies for offline use
    ===================================================================== */
 
-const CACHE_NAME = 'time-planner-v8';
+const CACHE_NAME = 'time-planner-v10';
 
 // Core static assets necessary for offline execution
 const PRECACHE_ASSETS = [
