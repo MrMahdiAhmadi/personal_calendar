@@ -10,7 +10,7 @@ function getCurrentTime() {
 
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone,
-    hour12: false,
+    hourCycle: 'h23',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -90,32 +90,74 @@ function updateTimezoneBadge() {
   }
 }
 
-function getWeekKey(offset) {
-  const now = new Date();
-  const timeZone = (typeof AppSettings !== 'undefined' && AppSettings.getTimezone)
-    ? AppSettings.getTimezone()
-    : (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+const DAY_MILLISECONDS = 86400000;
 
-  const shifted = new Date(now.getTime() + (offset * 7 * 24 * 60 * 60 * 1000));
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric'
-  }).formatToParts(shifted);
+function isCalendarWeekKey(key) {
+  if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const date = new Date(`${key}T00:00:00Z`);
+  return date.getUTCDay() === 6 && date.toISOString().slice(0, 10) === key;
+}
 
-  const vals = {};
-  parts.forEach(p => vals[p.type] = p.value);
-  const year = parseInt(vals.year, 10);
-  const month = parseInt(vals.month, 10) - 1;
-  const day = parseInt(vals.day, 10);
+function getWeekKey(offset = 0, now = new Date()) {
+  const timeZone = AppSettings.getTimezone();
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: 'numeric', day: 'numeric'
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const wallDate = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
+  wallDate.setUTCDate(wallDate.getUTCDate() - (wallDate.getUTCDay() + 1) % 7 + offset * 7);
+  return wallDate.toISOString().slice(0, 10);
+}
 
-  const localDateInTz = new Date(Date.UTC(year, month, day));
-  const firstJanUtc = new Date(Date.UTC(year, 0, 1));
-  const dayOfYear = Math.floor((localDateInTz - firstJanUtc) / 86400000);
-  const firstDayOfWeek = firstJanUtc.getUTCDay();
-  const weekNumber = Math.ceil(((dayOfYear + firstDayOfWeek + 1) / 7));
-  return `w-${year}-${weekNumber}`;
+function legacyWeekDate(key, dayId) {
+  const match = /^w-(\d{4})-(\d{1,2})$/.exec(key);
+  const day = DAYS_OF_WEEK.findIndex(entry => entry.id === dayId);
+  if (!match || day < 0 || Number(match[2]) < 1 || Number(match[2]) > 54) return null;
+  const date = new Date(Date.UTC(Number(match[1]), 0, 1));
+  date.setUTCDate(1 - date.getUTCDay() + (Number(match[2]) - 1) * 7 + (day + 6) % 7);
+  return date;
+}
+
+function weekKeyForLegacyDay(key, dayId) {
+  if (isCalendarWeekKey(key)) return key;
+  const date = legacyWeekDate(key, dayId);
+  if (!date) return null;
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 1) % 7);
+  return date.toISOString().slice(0, 10);
+}
+
+function formatWeekDates(weekKey) {
+  const start = new Date(`${weekKey}T00:00:00Z`);
+  const end = new Date(start.getTime() + 6 * DAY_MILLISECONDS);
+  const formatter = new Intl.DateTimeFormat(I18N.currentLang === 'fa' ? 'fa-IR' : 'en-CA', {
+    timeZone: 'UTC', calendar: AppSettings.get('calendarType') === 'persian' ? 'persian' : 'gregory', dateStyle: 'medium'
+  });
+  return typeof formatter.formatRange === 'function'
+    ? formatter.formatRange(start, end)
+    : `${formatter.format(start)} – ${formatter.format(end)}`;
+}
+
+function blockScheduleStart(meta, schedule) {
+  return meta.startMin + (meta.startMin < schedule[0].startMin ? 1440 : 0);
+}
+
+function getActiveCalendarBlock(time = getCurrentTime(), currentWeek = getWeekKey()) {
+  const today = DAYS_OF_WEEK.findIndex(day => day.id === time.todayDayId);
+  if (today < 0) return null;
+  for (const daysAgo of [1, 0]) {
+    const dayId = DAYS_OF_WEEK[(today - daysAgo + 7) % 7].id;
+    const weekKey = today === 0 && daysAgo
+      ? new Date(Date.parse(currentWeek) - 7 * DAY_MILLISECONDS).toISOString().slice(0, 10)
+      : currentWeek;
+    const schedule = getWeekSchedule(weekKey);
+    const minutes = daysAgo * 1440 + time.totalMinutesOfDay;
+    const meta = schedule.find(block => {
+      const start = blockScheduleStart(block, schedule);
+      return start <= minutes && minutes < start + block.durationMins;
+    });
+    if (meta) return { weekKey, dayId, meta };
+  }
+  return null;
 }
 
 function updateLiveIranTicker() {
@@ -130,36 +172,19 @@ function updateLiveIranTicker() {
   if (timeEl) timeEl.textContent = currentTime.timeString;
   if (dateEl) dateEl.textContent = isPersian ? currentTime.persianDateStr : currentTime.gregorianDateStr;
 
-  let activeIndex = -1;
-  const currentMin = currentTime.totalMinutesOfDay;
-
-  for (const meta of SCHEDULE_METADATA) {
-    if (meta.startMin < meta.endMin) {
-      // Normal within-day range
-      if (currentMin >= meta.startMin && currentMin < meta.endMin) {
-        activeIndex = meta.blockIndex;
-        break;
-      }
-    } else {
-      // Crosses midnight (e.g. 23:30 to 07:30)
-      if (currentMin >= meta.startMin || currentMin < meta.endMin) {
-        activeIndex = meta.blockIndex;
-        break;
-      }
-    }
-  }
-
+  const activeTarget = getActiveCalendarBlock(currentTime);
+  const activeIndex = activeTarget?.meta.blockIndex ?? -1;
   const activeBadge = document.getElementById('activeBlockBadge');
   if (activeBadge) {
     if (activeIndex !== -1) {
-      const meta = SCHEDULE_METADATA[activeIndex];
+      const meta = activeTarget.meta;
       const isWork = meta.type === 'work';
       const isSleep = meta.type === 'sleep';
       const isWinddown = meta.type === 'winddown';
-      const todayDayObj = DAYS_OF_WEEK.find(d => d.id === currentTime.todayIranDayId);
+      const todayDayObj = DAYS_OF_WEEK.find(d => d.id === activeTarget.dayId);
 
-      const curWeekKey = getWeekKey(0);
-      const dayData = (weeksData[curWeekKey] && weeksData[curWeekKey][currentTime.todayIranDayId]) || {};
+      const curWeekKey = activeTarget.weekKey;
+      const dayData = (weeksData[curWeekKey] && weeksData[curWeekKey][activeTarget.dayId]) || {};
       const blockData = dayData[activeIndex] || {};
       const title = blockData.title || getDefaultBlockTitle(meta);
 
@@ -198,11 +223,11 @@ function updateLiveIranTicker() {
     }
   }
 
-  refreshActiveRingInViews(currentTime.todayIranDayId, activeIndex);
+  refreshActiveRingInViews(activeTarget?.dayId, activeIndex, activeTarget?.weekKey);
 }
 
-function refreshActiveRingInViews(todayDayId, activeIndex) {
-  const isCurrentWeek = weekOffset === 0;
+function refreshActiveRingInViews(todayDayId, activeIndex, activeWeek) {
+  const isCurrentWeek = getWeekKey(weekOffset) === activeWeek;
 
   document.querySelectorAll('.block-element').forEach(el => {
     el.classList.remove('active-block-current', 'ring-4', 'ring-indigo-500/80', 'pulse-ring', 'border-indigo-500');

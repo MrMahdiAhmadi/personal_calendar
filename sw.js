@@ -3,7 +3,7 @@
    Caches local files and external CDN dependencies for offline use
    ===================================================================== */
 
-const CACHE_NAME = 'time-planner-v5';
+const CACHE_NAME = 'time-planner-v7';
 
 // Core static assets necessary for offline execution
 const PRECACHE_ASSETS = [
@@ -38,12 +38,21 @@ const CDN_HOSTS = [
   'fonts.gstatic.com'
 ];
 
+const OFFLINE_DEPENDENCIES = [
+  'https://cdn.tailwindcss.com',
+  'https://unpkg.com/lucide@latest'
+];
+
 // 1. Install Event: Pre-cache local assets & skip waiting immediately
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS);
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(PRECACHE_ASSETS);
+      await Promise.allSettled(OFFLINE_DEPENDENCIES.map(async (url) => {
+        const response = await fetch(url, { mode: 'no-cors', signal: AbortSignal.timeout(4500) });
+        if (response.ok || response.type === 'opaque') await cache.put(url, response);
+      }));
     })
   );
 });
@@ -54,7 +63,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((name) => {
-          if (name !== CACHE_NAME) {
+          if (name.startsWith('time-planner-') && name !== CACHE_NAME) {
             return caches.delete(name);
           }
         })
@@ -82,7 +91,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   const isLocal = url.origin === self.location.origin;
-  const isCdn = CDN_HOSTS.some((host) => url.hostname.includes(host));
+  const isCdn = CDN_HOSTS.some((host) => url.hostname === host);
   const isNavigation = request.mode === 'navigate';
 
   // Strategy A: Local files and navigation requests -> Network-First

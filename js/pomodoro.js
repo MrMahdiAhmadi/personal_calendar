@@ -25,19 +25,20 @@ let defaultDocumentTitle = document.title || "24-Hour Time Blocking Planner";
  * Returns the corresponding calendar break block metadata for a given target work block.
  */
 function pomodoroGetNextCalendarBreak(target) {
-  if (!target || typeof SCHEDULE_METADATA === 'undefined') return null;
-  const currentMeta = SCHEDULE_METADATA[target.blockIndex];
+  if (!target) return null;
+  const schedule = getWeekSchedule(target.weekKey);
+  const currentMeta = schedule[target.blockIndex];
   if (!currentMeta) return null;
 
   // If this is a work block, look for the next break block
   if (currentMeta.type === 'work') {
     // Next block index in cyclic/linear schedule
     const nextIdx = target.blockIndex + 1;
-    if (nextIdx < SCHEDULE_METADATA.length && SCHEDULE_METADATA[nextIdx].type === 'break') {
+    if (nextIdx < schedule.length && schedule[nextIdx].type === 'break') {
       return {
         blockIndex: nextIdx,
-        meta: SCHEDULE_METADATA[nextIdx],
-        durationMins: SCHEDULE_METADATA[nextIdx].durationMins
+        meta: schedule[nextIdx],
+        durationMins: schedule[nextIdx].durationMins
       };
     }
   }
@@ -58,8 +59,8 @@ function pomodoroGetNextCalendarBreak(target) {
  * Calculates long break minutes and sessions count dynamically based on the target block.
  */
 function pomodoroSyncSettingsForTarget(target) {
-  if (!target || typeof SCHEDULE_METADATA === 'undefined') return;
-  const meta = SCHEDULE_METADATA[target.blockIndex];
+  if (!target) return;
+  const meta = getWeekSchedule(target.weekKey)[target.blockIndex];
   if (!meta) return;
 
   const workDuration = meta.durationMins || 90;
@@ -206,7 +207,7 @@ function pomodoroInit() {
     if (timerActiveElsewhere) {
       conflictBanner.classList.remove('hidden');
       const otherBlock = getBlockData(pomodoroState.activeTarget.weekKey, pomodoroState.activeTarget.dayId, pomodoroState.activeTarget.blockIndex);
-      const otherMeta = SCHEDULE_METADATA[pomodoroState.activeTarget.blockIndex];
+      const otherMeta = getWeekSchedule(pomodoroState.activeTarget.weekKey)[pomodoroState.activeTarget.blockIndex];
       const otherTitle = (otherBlock && otherBlock.title) || (otherMeta ? getDefaultBlockTitle(otherMeta) : 'Block');
       const textEl = document.getElementById('pomodoroConflictText');
       if (textEl) {
@@ -364,7 +365,7 @@ function pomodoroOnSessionComplete() {
   let targetBlockTitle = '';
   if (target) {
     const block = getBlockData(target.weekKey, target.dayId, target.blockIndex);
-    const meta = SCHEDULE_METADATA[target.blockIndex];
+    const meta = getWeekSchedule(target.weekKey)[target.blockIndex];
     targetBlockTitle = (block && block.title) || (meta ? getDefaultBlockTitle(meta) : 'Block');
   }
 
@@ -657,7 +658,7 @@ function pomodoroUpdateFloatingBar() {
   if (targetTitleEl && pomodoroState.activeTarget) {
     const { weekKey, dayId, blockIndex } = pomodoroState.activeTarget;
     const block = getBlockData(weekKey, dayId, blockIndex);
-    const meta = SCHEDULE_METADATA[blockIndex];
+    const meta = getWeekSchedule(weekKey)[blockIndex];
     const title = (block && block.title) || (meta ? getDefaultBlockTitle(meta) : 'Focus Block');
     targetTitleEl.textContent = title;
   }
@@ -698,9 +699,7 @@ function pomodoroSaveStatsForTarget(target) {
 
   saveAppData();
 
-  if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured) {
-    SupabaseSync.upsertBlock(weekKey, dayId, blockIndex, block);
-  }
+  queueBlock(weekKey, dayId, blockIndex, block);
 }
 
 /**

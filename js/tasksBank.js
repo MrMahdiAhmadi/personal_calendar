@@ -386,15 +386,11 @@ function addSharedTaskFromHub() {
   titleInput.value = '';
   saveTasksBank();
 
-  if (SupabaseSync.isConfigured && navigator.onLine) {
-    SupabaseSync.upsertTask(newTask);
-  } else if (typeof PendingSyncManager !== 'undefined') {
-    PendingSyncManager.enqueue({
-      type: 'upsert_task',
-      key: newTask.id,
-      data: newTask
-    });
-  }
+  PendingSyncManager.enqueue({
+    type: 'upsert_task',
+    key: newTask.id,
+    data: newTask
+  });
 
   showToast(I18N.t('toast_task_added'));
 }
@@ -404,15 +400,11 @@ function updateSharedTaskTitle(id, newTitle) {
   if (task && newTitle.trim()) {
     task.title = newTitle.trim();
     saveTasksBank();
-    if (SupabaseSync.isConfigured && navigator.onLine) {
-      SupabaseSync.upsertTask(task);
-    } else if (typeof PendingSyncManager !== 'undefined') {
-      PendingSyncManager.enqueue({
-        type: 'upsert_task',
-        key: task.id,
-        data: task
-      });
-    }
+    PendingSyncManager.enqueue({
+      type: 'upsert_task',
+      key: task.id,
+      data: task
+    });
   }
 }
 
@@ -420,15 +412,11 @@ function deleteSharedTask(id) {
   sharedTasksBank = sharedTasksBank.filter(t => t.id !== id);
   recordDeletedTaskId(id);
   saveTasksBank();
-  if (SupabaseSync.isConfigured && navigator.onLine) {
-    SupabaseSync.deleteTask(id);
-  } else if (typeof PendingSyncManager !== 'undefined') {
-    PendingSyncManager.enqueue({
-      type: 'delete_task',
-      key: id,
-      data: { id }
-    });
-  }
+  PendingSyncManager.enqueue({
+    type: 'delete_task',
+    key: id,
+    data: { id }
+  });
   showToast(I18N.t('toast_task_deleted'));
 }
 
@@ -438,15 +426,11 @@ function archiveSharedTaskDirectly(taskId) {
     task.completed = true;
     task.completedAt = new Date().toISOString();
     saveTasksBank();
-    if (SupabaseSync.isConfigured && navigator.onLine) {
-      SupabaseSync.upsertTask(task);
-    } else if (typeof PendingSyncManager !== 'undefined') {
-      PendingSyncManager.enqueue({
-        type: 'upsert_task',
-        key: task.id,
-        data: task
-      });
-    }
+    PendingSyncManager.enqueue({
+      type: 'upsert_task',
+      key: task.id,
+      data: task
+    });
     renderTasksHubFilterTabs();
     renderTasksHubList();
     showToast(I18N.t('toast_task_archived'));
@@ -460,15 +444,11 @@ function restoreSharedTaskFromArchive(taskId) {
     task.completed = false;
     task.completedAt = null;
     saveTasksBank();
-    if (SupabaseSync.isConfigured && navigator.onLine) {
-      SupabaseSync.upsertTask(task);
-    } else if (typeof PendingSyncManager !== 'undefined') {
-      PendingSyncManager.enqueue({
-        type: 'upsert_task',
-        key: task.id,
-        data: task
-      });
-    }
+    PendingSyncManager.enqueue({
+      type: 'upsert_task',
+      key: task.id,
+      data: task
+    });
     renderTasksHubFilterTabs();
     renderTasksHubList();
     showToast(I18N.t('toast_task_restored'));
@@ -478,55 +458,16 @@ function restoreSharedTaskFromArchive(taskId) {
 /**
  * Helper: Parse week key format 'w-YYYY-WW' into numeric year and week number.
  */
-function parseWeekKey(wKey) {
-  if (typeof wKey !== 'string') return null;
-  const match = wKey.match(/^w-(\d+)-(\d+)$/);
-  if (!match) return null;
-  return { year: parseInt(match[1], 10), week: parseInt(match[2], 10) };
-}
-
-/**
- * Helper: Compare two week keys.
- * Returns negative if wKeyA < wKeyB, 0 if equal, positive if wKeyA > wKeyB.
- */
-function compareWeekKeys(wKeyA, wKeyB) {
-  if (wKeyA === wKeyB) return 0;
-  const pA = parseWeekKey(wKeyA);
-  const pB = parseWeekKey(wKeyB);
-  if (!pA || !pB) return 0;
-  if (pA.year !== pB.year) return pA.year - pB.year;
-  return pA.week - pB.week;
-}
-
-/**
- * Determines whether a time block (weekKey, dayId, blockIndex) has already passed its end time
- * relative to the current real-time clock.
- */
-function isBlockTimePassed(wKey, dayId, blockIndex) {
-  const currentTime = typeof getCurrentTime === 'function' ? getCurrentTime() : { todayIranDayId: 'sat', totalMinutesOfDay: 0 };
-  const curWeekKey = typeof getWeekKey === 'function' ? getWeekKey(0) : wKey;
-  const metadataList = typeof SCHEDULE_METADATA !== 'undefined' ? SCHEDULE_METADATA : [];
-
-  const cmp = compareWeekKeys(wKey, curWeekKey);
-  if (cmp < 0) return true;  // Past week
-  if (cmp > 0) return false; // Future week
-
-  const DAYS_ORDER = { sat: 0, sun: 1, mon: 2, tue: 3, wed: 4, thu: 5, fri: 6 };
-  const targetDayIdx = DAYS_ORDER[dayId] !== undefined ? DAYS_ORDER[dayId] : 0;
-  const currentDayIdx = DAYS_ORDER[currentTime.todayIranDayId] !== undefined ? DAYS_ORDER[currentTime.todayIranDayId] : 0;
-
-  const meta = metadataList[blockIndex];
-  if (!meta) {
-    if (targetDayIdx < currentDayIdx) return true;
-    if (targetDayIdx > currentDayIdx) return false;
-    return false;
-  }
-
-  const { startMin, endMin } = meta;
-  const blockEndMinutesFromWeekStart = targetDayIdx * 1440 + (startMin < endMin ? endMin : 1440 + endMin);
-  const currentMinutesFromWeekStart = currentDayIdx * 1440 + currentTime.totalMinutesOfDay;
-
-  return currentMinutesFromWeekStart >= blockEndMinutesFromWeekStart;
+function isBlockTimePassed(weekKey, dayId, blockIndex, time = getCurrentTime(), currentWeek = getWeekKey()) {
+  const key = weekKeyForLegacyDay(weekKey, dayId);
+  const day = DAYS_OF_WEEK.findIndex(entry => entry.id === dayId);
+  const currentDay = DAYS_OF_WEEK.findIndex(entry => entry.id === time.todayDayId);
+  const schedule = getWeekSchedule(key);
+  const meta = schedule[blockIndex];
+  if (!key || !meta || day < 0 || currentDay < 0) return false;
+  const end = Date.parse(key) + (day * 1440 + blockScheduleStart(meta, schedule) + meta.durationMins) * 60000;
+  const now = Date.parse(currentWeek) + (currentDay * 1440 + time.totalMinutesOfDay) * 60000;
+  return end <= now;
 }
 
 /**
@@ -699,15 +640,11 @@ function reorderBlockTasks(sourceId, targetId, insertBefore) {
   reorderSharedTasksBankRelativeTo(sourceId, targetId, insertBefore);
 
   saveAppData();
-  if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && navigator.onLine) {
-    SupabaseSync.upsertBlock(weekKey, dayId, blockIndex, block);
-  } else if (typeof PendingSyncManager !== 'undefined') {
-    PendingSyncManager.enqueue({
-      type: 'upsert_block',
-      key: `${weekKey}-${dayId}-${blockIndex}`,
-      data: { weekKey, dayId, blockIndex, block }
-    });
-  }
+  PendingSyncManager.enqueue({
+    type: 'upsert_block',
+    key: `${weekKey}-${dayId}-${blockIndex}`,
+    data: { weekKey, dayId, blockIndex, block }
+  });
 
   renderModalBlockTasks();
 }
@@ -739,15 +676,11 @@ function toggleBlockTaskAssigned(taskId, isAssigned) {
   }
   block.blockTasks[taskId].assigned = isAssigned;
   saveAppData();
-  if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && navigator.onLine) {
-    SupabaseSync.upsertBlock(weekKey, dayId, blockIndex, block);
-  } else if (typeof PendingSyncManager !== 'undefined') {
-    PendingSyncManager.enqueue({
-      type: 'upsert_block',
-      key: `${weekKey}-${dayId}-${blockIndex}`,
-      data: { weekKey, dayId, blockIndex, block }
-    });
-  }
+  PendingSyncManager.enqueue({
+    type: 'upsert_block',
+    key: `${weekKey}-${dayId}-${blockIndex}`,
+    data: { weekKey, dayId, blockIndex, block }
+  });
   renderModalBlockTasks();
 }
 
@@ -765,27 +698,19 @@ function toggleBlockTaskCompleted(taskId) {
       bankTask.completed = isNowCompleted;
       bankTask.completedAt = isNowCompleted ? new Date().toISOString() : null;
       saveTasksBank();
-      if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && navigator.onLine) {
-        SupabaseSync.upsertTask(bankTask);
-      } else if (typeof PendingSyncManager !== 'undefined') {
-        PendingSyncManager.enqueue({
-          type: 'upsert_task',
-          key: bankTask.id,
-          data: bankTask
-        });
-      }
+      PendingSyncManager.enqueue({
+        type: 'upsert_task',
+        key: bankTask.id,
+        data: bankTask
+      });
     }
 
     saveAppData();
-    if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && navigator.onLine) {
-      SupabaseSync.upsertBlock(weekKey, dayId, blockIndex, block);
-    } else if (typeof PendingSyncManager !== 'undefined') {
-      PendingSyncManager.enqueue({
-        type: 'upsert_block',
-        key: `${weekKey}-${dayId}-${blockIndex}`,
-        data: { weekKey, dayId, blockIndex, block }
-      });
-    }
+    PendingSyncManager.enqueue({
+      type: 'upsert_block',
+      key: `${weekKey}-${dayId}-${blockIndex}`,
+      data: { weekKey, dayId, blockIndex, block }
+    });
     renderModalBlockTasks();
     renderCurrentView();
 
@@ -813,15 +738,11 @@ function addQuickTaskFromBlock() {
   sharedTasksBank.push(newTask);
   saveTasksBank();
 
-  if (SupabaseSync.isConfigured && navigator.onLine) {
-    SupabaseSync.upsertTask(newTask);
-  } else if (typeof PendingSyncManager !== 'undefined') {
-    PendingSyncManager.enqueue({
-      type: 'upsert_task',
-      key: newTask.id,
-      data: newTask
-    });
-  }
+  PendingSyncManager.enqueue({
+    type: 'upsert_task',
+    key: newTask.id,
+    data: newTask
+  });
 
   // Assign to current block
   if (activeModalTarget) {
@@ -830,15 +751,11 @@ function addQuickTaskFromBlock() {
     if (!block.blockTasks) block.blockTasks = {};
     block.blockTasks[newTask.id] = { assigned: true, completed: false };
     saveAppData();
-    if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && navigator.onLine) {
-      SupabaseSync.upsertBlock(weekKey, dayId, blockIndex, block);
-    } else if (typeof PendingSyncManager !== 'undefined') {
-      PendingSyncManager.enqueue({
-        type: 'upsert_block',
-        key: `${weekKey}-${dayId}-${blockIndex}`,
-        data: { weekKey, dayId, blockIndex, block }
-      });
-    }
+    PendingSyncManager.enqueue({
+      type: 'upsert_block',
+      key: `${weekKey}-${dayId}-${blockIndex}`,
+      data: { weekKey, dayId, blockIndex, block }
+    });
   }
 
   input.value = '';

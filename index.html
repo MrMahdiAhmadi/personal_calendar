@@ -174,7 +174,7 @@
           </button>
           <div class="flex items-center gap-1.5 px-3 py-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs sm:text-sm font-bold border border-indigo-200 dark:border-indigo-900">
             <i data-lucide="calendar" class="w-4 h-4"></i>
-            <span id="currentWeekLabel" data-i18n="current_week">Current Week</span>
+            <span id="currentWeekLabel">Current Week</span>
           </div>
           <button id="nextWeekBtn" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Next Week" data-i18n-title="next_week">
             <i data-lucide="chevron-right" class="w-4 h-4"></i>
@@ -182,6 +182,7 @@
           <button id="todayWeekBtn" class="text-xs px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition" data-i18n="this_week_btn">
             This Week
           </button>
+          <button id="quickTodayTaskBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-indigo-300 text-indigo-700 dark:border-indigo-700 dark:text-indigo-300 text-xs font-semibold" data-i18n="today_add_task">Add task today</button>
 
           <div class="w-px h-4 bg-slate-200 dark:bg-slate-800 mx-0.5 hidden sm:block"></div>
 
@@ -683,11 +684,14 @@
 
         <!-- TAB 2: Cloud Sync Panel -->
         <div id="settingsTabPane-cloud" class="hidden space-y-4">
-          <div id="sbConnectionStatus"></div>
+          <div id="sbConnectionStatus" aria-live="polite"></div>
+          <a href="https://github.com/MrMahdiAhmadi/personal_calendar#storage-and-optional-sync"
+             target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+             data-i18n="cloud_setup_guide">Set up your own Supabase project</a>
 
           <div>
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5" data-i18n="sb_url_label">Project Server URL (Project URL)</label>
-            <input type="text" id="sbUrlInput" placeholder="https://your-project.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 dir-ltr text-left">
+            <input type="text" id="sbUrlInput" placeholder="Project URL" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 dir-ltr text-left">
           </div>
 
           <div>
@@ -696,31 +700,13 @@
             <p class="text-[10px] text-slate-400 mt-1" data-i18n="sb_key_hint">Found in your Supabase dashboard under Settings > API.</p>
           </div>
 
-          <!-- Auto-Sync Configuration Section -->
-          <div class="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700/60 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <i data-lucide="timer-reset" class="w-4 h-4 text-emerald-500"></i>
-                <label for="settingsAutoSyncInterval" class="text-xs font-bold text-slate-800 dark:text-slate-200" data-i18n="auto_sync_label">Automatic Cloud Sync</label>
-              </div>
-            </div>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400" data-i18n="auto_sync_desc">
-              Periodically sync schedule data with Supabase in the background. Default is 1 hour.
-            </p>
-            <div class="flex items-center gap-2 pt-1">
-              <label for="settingsAutoSyncInterval" class="text-[11px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap" data-i18n="auto_sync_interval_label">Interval:</label>
-              <select id="settingsAutoSyncInterval" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                <option value="15">15 minutes</option>
-                <option value="30">30 minutes</option>
-                <option value="60" selected>1 hour (Default)</option>
-                <option value="120">2 hours</option>
-                <option value="360">6 hours</option>
-                <option value="720">12 hours</option>
-                <option value="1440">24 hours</option>
-                <option value="0">Disabled (Off)</option>
-              </select>
-            </div>
+          <div class="space-y-2">
+            <label for="sbDeviceKey" class="block text-xs font-semibold" data-i18n="cloud_device_key">Calendar device key</label>
+            <input id="sbDeviceKey" type="password" autocomplete="off" class="w-full px-3 py-2 rounded-xl border bg-transparent text-sm" dir="ltr">
+            <p class="text-[10px] text-slate-400" data-i18n="cloud_device_hint">Use the private key you generated for your own calendar database.</p>
           </div>
+          <div id="sbStatusDetails" class="text-xs text-slate-500" aria-live="polite"></div>
+          <button id="sbUseCloud" type="button" class="hidden px-3 py-2 rounded-lg border text-xs font-semibold" data-i18n="cloud_use_server">Keep cloud data and archive this copy</button>
 
           <div class="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/60 flex items-center justify-between gap-3">
             <div>

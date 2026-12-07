@@ -4,32 +4,23 @@
 
 const SafeStorage = {
   memoryStore: {},
-  isAvailable() {
-    try {
-      const test = '__tb_test__';
-      window.localStorage.setItem(test, test);
-      window.localStorage.removeItem(test);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  },
   getItem(key) {
-    if (this.isAvailable()) {
-      try {
-        return window.localStorage.getItem(key);
-      } catch (e) {}
+    if (Object.hasOwn(this.memoryStore, key)) return this.memoryStore[key];
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
     }
-    return this.memoryStore[key] || null;
   },
   setItem(key, value) {
-    if (this.isAvailable()) {
-      try {
-        window.localStorage.setItem(key, value);
-        return;
-      } catch (e) {}
+    try {
+      window.localStorage.setItem(key, value);
+      delete this.memoryStore[key];
+      return true;
+    } catch {
+      this.memoryStore[key] = String(value);
+      return false;
     }
-    this.memoryStore[key] = String(value);
   }
 };
 
@@ -83,6 +74,96 @@ let activeHubFilterTag = 'all';
 // weeksData[weekKey][dayId][blockIndex] = { title, status, tagId, notes, blockTasks }
 let weeksData = {};
 
+let weekSchedules = {};
+let scheduleCache = new Map();
+
+function currentScheduleSettings() {
+  return {
+    workBlockMins: AppSettings.get('workBlockMins'),
+    breakBlockMins: AppSettings.get('breakBlockMins'),
+    bedtime: AppSettings.get('bedtime'),
+    wakeTime: AppSettings.get('wakeTime')
+  };
+}
+
+function normalizeScheduleSettings(value) {
+  if (!value || typeof value !== 'object') return null;
+  const { workBlockMins, breakBlockMins, bedtime, wakeTime } = value;
+  const validTime = time => typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+  if (!Number.isInteger(workBlockMins) || workBlockMins < 10 || workBlockMins > 180 ||
+      !Number.isInteger(breakBlockMins) || breakBlockMins < 5 || breakBlockMins > 60 ||
+      !validTime(bedtime) || !validTime(wakeTime) || bedtime === wakeTime) return null;
+  return { workBlockMins, breakBlockMins, bedtime, wakeTime };
+}
+
+function getWeekSchedule(weekKey) {
+  const config = weekSchedules[weekKey];
+  if (!config) return SCHEDULE_METADATA;
+  const signature = JSON.stringify(config);
+  if (!scheduleCache.has(signature)) {
+    scheduleCache.set(signature, generateScheduleDefinition(
+      config.workBlockMins, config.breakBlockMins, config.bedtime, config.wakeTime
+    ));
+  }
+  return scheduleCache.get(signature);
+}
+
+function saveWeekSchedules() {
+  SafeStorage.setItem(CONFIG.WEEK_SCHEDULES_KEY, JSON.stringify(weekSchedules));
+}
+
+function isRecordedBlock(block) {
+  return !!(block?.title || block?.notes || block?.updatedAt ||
+    (block?.status && block.status !== 'pending') || (block?.tagId && block.tagId !== 'misc') ||
+    Object.keys(block?.blockTasks || {}).length || block?.pomodoro?.sessions || block?.pomodoro?.totalFocusMinutes);
+}
+
+function recordWeekSchedule(weekKey) {
+  if (!isCalendarWeekKey(weekKey) || weekSchedules[weekKey]) return;
+  weekSchedules[weekKey] = currentScheduleSettings();
+  saveWeekSchedules();
+  PendingSyncManager.enqueue({
+    type: 'save_week_schedule', key: weekKey, data: weekSchedules[weekKey]
+  });
+}
+
+function convertLegacyWeeks(source, fallbackSchedule) {
+  const calendar = {};
+  const recovery = [];
+  const schedule = {};
+  for (const key of Object.keys(source).sort((a, b) => Number(isCalendarWeekKey(b)) - Number(isCalendarWeekKey(a)))) {
+    for (const [day, blocks] of Object.entries(source[key])) {
+      const target = weekKeyForLegacyDay(key, day);
+      for (const [index, block] of Object.entries(blocks)) {
+        if (!isRecordedBlock(block)) continue;
+        if (!target || calendar[target]?.[day]?.[index]) {
+          recovery.push({ weekKey: key, dayId: day, blockIndex: index, block });
+          continue;
+        }
+        ((calendar[target] ??= {})[day] ??= {})[index] = block;
+        schedule[target] = weekSchedules[target] || fallbackSchedule;
+      }
+    }
+  }
+  return { calendar, recovery, schedule };
+}
+
+function readRecovery() {
+  try { return JSON.parse(SafeStorage.getItem(CONFIG.RECOVERY_KEY) || '[]'); }
+  catch { return []; }
+}
+
+function recordRecovery(entry) {
+  const previous = readRecovery();
+  const entries = entry.reason === 'before-cloud-download'
+    ? previous.filter(item => item.reason !== entry.reason) : previous;
+  SafeStorage.setItem(CONFIG.RECOVERY_KEY, JSON.stringify([...entries, entry]));
+}
+
+function restorePausesCloud() {
+  return SafeStorage.getItem(CONFIG.RESTORE_PAUSED_KEY) === 'yes';
+}
+
 let activeModalTarget = null; // { weekKey, dayId, blockIndex }
 let pendingConfirmAction = null;
 
@@ -112,6 +193,14 @@ function loadAppData() {
   try {
     const storedData = SafeStorage.getItem(CONFIG.STORAGE_KEY);
     weeksData = storedData ? JSON.parse(storedData) : {};
+    weekSchedules = JSON.parse(SafeStorage.getItem(CONFIG.WEEK_SCHEDULES_KEY) || '{}');
+    const converted = convertLegacyWeeks(weeksData, currentScheduleSettings());
+    weeksData = converted.calendar;
+    weekSchedules = { ...weekSchedules, ...converted.schedule };
+    if (converted.recovery.length) recordRecovery({ reason: 'legacy-week-collision', entries: converted.recovery });
+    SafeStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(weeksData));
+    saveWeekSchedules();
+    convertLegacyQueue();
   } catch (e) {
     weeksData = {};
   }
@@ -145,23 +234,7 @@ function loadAppData() {
   selectedDayId = currentTime.todayIranDayId;
   ensureWeekStructure(getWeekKey(weekOffset));
 
-  // On load, trigger sync if Supabase is configured and online (via triggerDatabaseSync to process any offline queue first)
-  if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && navigator.onLine) {
-    triggerDatabaseSync(false);
-  }
-}
 
-// Background auto-sync timers disabled to avoid race conditions and ghost re-uploads
-function initAutoSync() {
-  stopAutoSync();
-}
-
-function stopAutoSync() {
-  // No-op: automatic interval sync is intentionally disabled
-}
-
-function restartAutoSync() {
-  // No-op: automatic interval sync is intentionally disabled
 }
 
 /* =====================================================================
@@ -170,160 +243,201 @@ function restartAutoSync() {
    to Supabase, preventing old local cache from resurrecting ghost items.
    ===================================================================== */
 const PendingSyncManager = {
+  generation: 0,
+  timer: null,
+  syncing: false,
+  lastSuccess: null,
+
   getQueue() {
     try {
-      const raw = SafeStorage.getItem(CONFIG.PENDING_SYNC_QUEUE_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch (e) {
+      const raw = JSON.parse(SafeStorage.getItem(CONFIG.PENDING_SYNC_QUEUE_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch {
       return [];
     }
   },
 
-  hasPending() {
-    return this.getQueue().length > 0;
+  saveQueue(queue) {
+    const saved = SafeStorage.setItem(CONFIG.PENDING_SYNC_QUEUE_KEY, JSON.stringify(queue));
+    if (!saved && queue.length && !this.warnedAboutStorage) {
+      this.warnedAboutStorage = true;
+      if (typeof showToast === 'function') showToast(I18N.t('storage_ephemeral'));
+    } else if (saved) {
+      this.warnedAboutStorage = false;
+    }
   },
 
   enqueue(action) {
-    try {
-      const queue = this.getQueue();
-      // Deduplicate consecutive updates to same entity
-      const filtered = queue.filter(item => !(item.type === action.type && item.key === action.key));
-      filtered.push({
-        ...action,
-        timestamp: Date.now()
-      });
-      SafeStorage.setItem(CONFIG.PENDING_SYNC_QUEUE_KEY, JSON.stringify(filtered));
-    } catch (e) {
-      console.warn('[PendingSyncManager] enqueue error:', e);
+    this.enqueueAll([action]);
+  },
+
+  enqueueAll(actions) {
+    this.generation++;
+    const queue = this.getQueue();
+    this.saveQueue([...queue, ...actions.map(action => ({
+      ...action,
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+    }))]);
+    if (SupabaseSync.isConfigured && navigator.onLine && this.timer === null) {
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        triggerDatabaseSync(false, false);
+      }, 300);
     }
   },
 
   clear() {
-    try {
-      SafeStorage.setItem(CONFIG.PENDING_SYNC_QUEUE_KEY, JSON.stringify([]));
-    } catch (e) {}
+    this.generation++;
+    this.saveQueue([]);
   },
 
   async flush() {
-    if (!SupabaseSync.isConfigured || !navigator.onLine) return false;
-    const queue = this.getQueue();
-    if (queue.length === 0) return true;
-
-    console.log(`[PendingSyncManager] Flushing ${queue.length} pending offline actions...`);
-    for (const item of queue) {
-      try {
-        switch (item.type) {
-          case 'upsert_tag':
-            await SupabaseSync.upsertTag(item.data);
-            break;
-          case 'delete_tag':
-            await SupabaseSync.deleteTag(item.data.id);
-            break;
-          case 'upsert_task':
-            await SupabaseSync.upsertTask(item.data);
-            break;
-          case 'delete_task':
-            await SupabaseSync.deleteTask(item.data.id);
-            break;
-          case 'upsert_block':
-            await SupabaseSync.upsertBlock(item.data.weekKey, item.data.dayId, item.data.blockIndex, item.data.block);
-            break;
-          case 'delete_day_blocks':
-            await SupabaseSync.deleteDayBlocks(item.data.weekKey, item.data.dayId);
-            break;
-          case 'delete_week_blocks':
-            await SupabaseSync.deleteWeekBlocks(item.data.weekKey);
-            break;
-          case 'upsert_template':
-            await SupabaseSync.upsertTemplate(item.data);
-            break;
-          case 'delete_template':
-            await SupabaseSync.deleteTemplate(item.data.id);
-            break;
-          case 'upsert_settings':
-            await SupabaseSync.upsertSettings(item.data);
-            break;
-          default:
-            console.warn('[PendingSyncManager] Unknown action type:', item.type);
-        }
-      } catch (err) {
-        console.error('[PendingSyncManager] Error executing queued action:', item, err);
-      }
+    // Assign IDs to legacy queue entries before awaiting a network response.
+    if (this.getQueue().some(action => !action.id)) {
+      this.saveQueue(this.getQueue().map(action => ({
+        ...action,
+        id: action.id || (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`)
+      })));
     }
-
-    this.clear();
-    return true;
+    while (this.getQueue().length) {
+      const action = this.getQueue()[0];
+      const data = action.data;
+      switch (action.type) {
+        case 'upsert_tag': await SupabaseSync.upsertTag(data); break;
+        case 'delete_tag': await SupabaseSync.deleteTag(data.id); break;
+        case 'upsert_task': await SupabaseSync.upsertTask(data); break;
+        case 'delete_task': await SupabaseSync.deleteTask(data.id); break;
+        case 'upsert_block': {
+          const updatedAt = await SupabaseSync.upsertBlock(data.weekKey, data.dayId, data.blockIndex, data.block, action.id);
+          const local = weeksData[data.weekKey]?.[data.dayId]?.[data.blockIndex];
+          if (local && updatedAt) {
+            local.updatedAt = updatedAt;
+            SafeStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(weeksData));
+          }
+          const following = this.getQueue().filter(item => item.id !== action.id);
+          for (const item of following) {
+            if (['upsert_block', 'delete_block'].includes(item.type) && item.key === action.key && updatedAt) {
+              if (item.type === 'delete_block') item.data.updatedAt = updatedAt;
+              else item.data.block.updatedAt = updatedAt;
+            }
+          }
+          this.saveQueue(following);
+          continue;
+        }
+        case 'upsert_template': await SupabaseSync.upsertTemplate(data); break;
+        case 'delete_template': await SupabaseSync.deleteTemplate(data.id); break;
+        case 'upsert_settings': await SupabaseSync.upsertSettings(data); break;
+        case 'save_week_schedule': await SupabaseSync.saveWeekSchedule(action.key, data); break;
+        case 'delete_block': await SupabaseSync.deleteBlock(data); break;
+        default: throw new Error('Unsupported pending edit');
+      }
+      // Preserve edits added while the request was in flight.
+      this.saveQueue(this.getQueue().filter(item => item.id !== action.id));
+    }
   }
 };
 
-let isSyncInProgress = false;
-
-async function triggerDatabaseSync(interactive = false) {
-  if (isSyncInProgress) {
-    if (interactive) {
-      showToast(typeof I18N !== 'undefined' ? I18N.t('toast_sync_manual_started') : 'Syncing database...');
+function convertLegacyQueue() {
+  const mapped = [];
+  for (const action of PendingSyncManager.getQueue()) {
+    const { data } = action;
+    if (!data?.weekKey || isCalendarWeekKey(data.weekKey)) {
+      mapped.push(action);
+      continue;
     }
-    return;
-  }
-
-  // Check if Supabase is configured
-  if (!SupabaseSync.isConfigured) {
-    if (interactive) {
-      const msg = typeof I18N !== 'undefined'
-        ? I18N.t('toast_sync_not_configured')
-        : 'Supabase is not configured yet. Open Settings > Cloud Sync to configure.';
-      showToast(msg);
-      if (typeof openSettingsModal === 'function') {
-        openSettingsModal('cloud');
+    if (action.type === 'upsert_block' || action.type === 'delete_block') {
+      const weekKey = weekKeyForLegacyDay(data.weekKey, data.dayId);
+      if (weekKey) {
+        mapped.push({ ...action, key: `${weekKey}-${data.dayId}-${data.blockIndex}`, data: { ...data, weekKey } });
+        continue;
       }
     }
-    return;
+    // Legacy resets spanned a Sunday-first week. Archive their intent instead of deleting
+    // records from a different collection of days when connecting to the new schema.
+    recordRecovery({ reason: 'legacy-pending-action', action });
   }
+  PendingSyncManager.saveQueue(mapped);
+}
 
-  // Check network status
-  if (!navigator.onLine) {
-    if (interactive) {
-      const offlineMsg = typeof I18N !== 'undefined'
-        ? I18N.t('offline_tooltip')
-        : 'No internet connection. Working fully offline from local cache.';
-      showToast(offlineMsg);
+function queueBlock(weekKey, dayId, blockIndex, block) {
+  PendingSyncManager.enqueue({
+    type: 'upsert_block',
+    key: `${weekKey}-${dayId}-${blockIndex}`,
+    data: { weekKey, dayId, blockIndex, block }
+  });
+}
+
+function blockRemovalAction(weekKey, dayId, blockIndex, block) {
+  return {
+    type: 'delete_block', key: `${weekKey}-${dayId}-${blockIndex}`,
+    data: { weekKey, dayId, blockIndex: Number(blockIndex), updatedAt: block.updatedAt || null }
+  };
+}
+
+function queueRemovedBlocks(weekKey, previousWeek, replacement = {}) {
+  const actions = [];
+  for (const [dayId, blocks] of Object.entries(previousWeek)) {
+    for (const [index, block] of Object.entries(blocks)) {
+      if (isRecordedBlock(block) && !replacement[dayId]?.[index]) {
+        actions.push(blockRemovalAction(weekKey, dayId, index, block));
+      }
     }
-    return;
+  }
+  if (actions.length) PendingSyncManager.enqueueAll(actions);
+}
+
+async function triggerDatabaseSync(interactive = false, pull = true, acceptEmpty = false) {
+  if (PendingSyncManager.syncing) return false;
+  if (restorePausesCloud()) {
+    if (interactive) showToast(I18N.t('cloud_restore_paused'));
+    SupabaseSync.setStatus('paused');
+    return false;
+  }
+  if (!SupabaseSync.isConfigured || !navigator.onLine) {
+    if (interactive) showToast(I18N.t(navigator.onLine ? 'toast_sync_not_configured' : 'offline_tooltip'));
+    return false;
   }
 
-  isSyncInProgress = true;
+  PendingSyncManager.syncing = true;
   setManualSyncBtnSpinning(true);
-
-  if (interactive) {
-    const startMsg = typeof I18N !== 'undefined'
-      ? I18N.t('toast_sync_manual_started')
-      : 'Syncing database...';
-    showToast(startMsg);
-  }
-
+  SupabaseSync.setStatus('syncing');
   try {
-    // 1. If any offline changes were made while disconnected, push them first
-    if (PendingSyncManager.hasPending()) {
-      await PendingSyncManager.flush();
+    await SupabaseSync.checkAccess();
+    await PendingSyncManager.flush();
+    if (pull) {
+      let downloaded = await syncFromSupabase(acceptEmpty);
+      // Retry once when a user edit arrived during the read. A second interrupted
+      // download can be retried manually without misreporting success.
+      if (!downloaded && PendingSyncManager.getQueue().length) {
+        await PendingSyncManager.flush();
+        downloaded = await syncFromSupabase(acceptEmpty);
+      }
+      if (!downloaded) {
+        if (restorePausesCloud()) {
+          SupabaseSync.setStatus('paused');
+          return false;
+        }
+        throw new Error('Cloud download did not complete');
+      }
     }
-
-    // 2. Fetch authoritative cloud state and overwrite local storage
-    const updated = await syncFromSupabase();
-
+    PendingSyncManager.lastSuccess = new Date();
+    SupabaseSync.setStatus('connected');
+    if (interactive) showToast(I18N.t('toast_sync_manual_success'));
+    return true;
+  } catch (error) {
+    SupabaseSync.setStatus(error.code === 'calendar_conflict' ? 'conflict' : error.code === 'calendar_device_access' ? 'device-access' : 'error');
     if (interactive) {
-      const successMsg = typeof I18N !== 'undefined'
-        ? I18N.t('toast_sync_manual_success')
-        : 'Database synced successfully ☁️';
-      showToast(successMsg);
+      const key = { conflict: 'cloud_conflict', 'device-access': 'cloud_device_access' }[SupabaseSync.status] || 'cloud_error';
+      showToast(I18N.t(key));
     }
-  } catch (err) {
-    console.error('[Sync] Manual/refresh sync error:', err);
-    if (interactive) {
-      showToast('Error syncing with database.');
-    }
+    return false;
   } finally {
-    isSyncInProgress = false;
+    PendingSyncManager.syncing = false;
     setManualSyncBtnSpinning(false);
+    // A timer fired during an active download may have skipped a new edit.
+    if (SupabaseSync.status === 'connected' && PendingSyncManager.getQueue().length) {
+      queueMicrotask(() => triggerDatabaseSync(false, false));
+    }
   }
 }
 
@@ -350,10 +464,11 @@ function setManualSyncBtnSpinning(isSpinning) {
  * Fetches authoritative cloud state from Supabase and overwrites local storage.
  * Never re-uploads old local records; Supabase is the sole source of truth.
  */
-async function syncFromSupabase() {
+async function syncFromSupabase(acceptEmpty = false) {
   if (!SupabaseSync.isConfigured || !navigator.onLine) return false;
 
   try {
+    const generation = PendingSyncManager.generation;
     const [cloudTags, cloudTasks, cloudBlocks, cloudSettings, cloudTemplates] = await Promise.all([
       SupabaseSync.fetchTags(),
       SupabaseSync.fetchTasks(),
@@ -362,6 +477,18 @@ async function syncFromSupabase() {
       SupabaseSync.fetchTemplates ? SupabaseSync.fetchTemplates() : Promise.resolve(null)
     ]);
 
+    if ([cloudTags, cloudTasks, cloudBlocks, cloudSettings, cloudTemplates].some(value => value === null)) return false;
+    if (generation !== PendingSyncManager.generation || PendingSyncManager.getQueue().length) return false;
+    const oldSnapshot = getFullBackupPayload(false);
+    const hasLocalData = Object.values(weeksData).some(week =>
+      Object.values(week).some(day => Object.values(day).some(isRecordedBlock))) ||
+      sharedTasksBank.some(task => !DEFAULT_TASK_BANK.some(example => example.id === task.id && example.title === task.title && !task.completed)) ||
+      weeklyTemplates.length > 0;
+    const hasCloudData = Object.keys(cloudBlocks).length > 0 || cloudTasks.length > 0 || cloudTemplates.length > 0;
+    if (!acceptEmpty && hasLocalData && !hasCloudData) {
+      SafeStorage.setItem(CONFIG.RESTORE_PAUSED_KEY, 'yes');
+      return false;
+    }
     let changed = false;
 
     // 1. App Settings: Overwrite from cloud
@@ -371,6 +498,7 @@ async function syncFromSupabase() {
       const rawBreak = cloudSettings.breakBlockMins;
       const rawBed = cloudSettings.bedtime;
       const rawWake = cloudSettings.wakeTime;
+      const validTime = value => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
       const rawTz = cloudSettings.timezone;
       const rawCal = cloudSettings.calendarType;
       const rawLang = cloudSettings.language;
@@ -386,29 +514,42 @@ async function syncFromSupabase() {
         AppSettings.set('breakBlockMins', cloudBreak);
         scheduleNeedsRebuild = true;
       }
-      if (rawBed && typeof rawBed === 'string' && rawBed !== AppSettings.get('bedtime')) {
+      if (validTime(rawBed) && rawBed !== AppSettings.get('bedtime')) {
         AppSettings.set('bedtime', rawBed);
         scheduleNeedsRebuild = true;
       }
-      if (rawWake && typeof rawWake === 'string' && rawWake !== AppSettings.get('wakeTime')) {
+      if (validTime(rawWake) && rawWake !== AppSettings.get('wakeTime')) {
         AppSettings.set('wakeTime', rawWake);
         scheduleNeedsRebuild = true;
       }
-      if (rawTz && typeof rawTz === 'string' && rawTz !== AppSettings.get('timezone')) {
+      if (typeof rawTz === 'string' && (rawTz === 'system' || validateTimezoneIdentifier(rawTz)) && rawTz !== AppSettings.get('timezone')) {
         AppSettings.set('timezone', rawTz);
         changed = true;
       }
-      if (rawCal && typeof rawCal === 'string' && rawCal !== AppSettings.get('calendarType')) {
+      if (['gregorian', 'persian'].includes(rawCal) && rawCal !== AppSettings.get('calendarType')) {
         AppSettings.set('calendarType', rawCal);
         changed = true;
       }
-      if (rawLang && typeof rawLang === 'string' && rawLang !== AppSettings.get('language')) {
+      if (['en', 'fa'].includes(rawLang) && rawLang !== AppSettings.get('language')) {
         AppSettings.set('language', rawLang);
         if (typeof I18N !== 'undefined' && I18N.setLanguage && I18N.currentLang !== rawLang) {
           I18N.setLanguage(rawLang);
         }
         changed = true;
       }
+
+      for (const [key, value] of Object.entries(cloudSettings)) {
+        if (key.startsWith('week_schedule:')) {
+          const weekKey = key.slice('week_schedule:'.length);
+          const config = normalizeScheduleSettings(value);
+          if (isCalendarWeekKey(weekKey) && config &&
+              JSON.stringify(config) !== JSON.stringify(weekSchedules[weekKey])) {
+            weekSchedules[weekKey] = config;
+            changed = true;
+          }
+        }
+      }
+      saveWeekSchedules();
 
       if (scheduleNeedsRebuild && typeof generateScheduleDefinition === 'function') {
         SCHEDULE_METADATA = generateScheduleDefinition(
@@ -472,7 +613,7 @@ async function syncFromSupabase() {
     // Overwrite local weeksData completely with cloudBlocks.
     // Never re-upload missing blocks to the cloud.
     if (cloudBlocks && typeof cloudBlocks === 'object') {
-      const curStr = JSON.stringify(weeksData);
+      const curStr = JSON.stringify(convertLegacyWeeks(weeksData, currentScheduleSettings()).calendar);
       const cloudStr = JSON.stringify(cloudBlocks);
 
       if (curStr !== cloudStr) {
@@ -495,6 +636,7 @@ async function syncFromSupabase() {
     }
 
     if (changed) {
+      if (hasLocalData) recordRecovery({ reason: 'before-cloud-download', snapshot: oldSnapshot });
       if (typeof renderDayTabs === 'function') renderDayTabs();
       renderCurrentView();
       updateCompletionCounters();
@@ -509,6 +651,9 @@ async function syncFromSupabase() {
 }
 
 function saveAppData() {
+  for (const [key, week] of Object.entries(weeksData)) {
+    if (Object.values(week).some(day => Object.values(day).some(isRecordedBlock))) recordWeekSchedule(key);
+  }
   SafeStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(weeksData));
   updateCompletionCounters();
 }
@@ -532,28 +677,8 @@ function saveTasksBank() {
 
 function saveTemplatesData(templateToSync = null) {
   SafeStorage.setItem(CONFIG.TEMPLATES_KEY, JSON.stringify(weeklyTemplates));
-  if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && navigator.onLine) {
-    if (templateToSync) {
-      SupabaseSync.upsertTemplate(templateToSync);
-    } else {
-      weeklyTemplates.forEach(t => SupabaseSync.upsertTemplate(t));
-    }
-  } else if (typeof PendingSyncManager !== 'undefined') {
-    if (templateToSync) {
-      PendingSyncManager.enqueue({
-        type: 'upsert_template',
-        key: templateToSync.id,
-        data: templateToSync
-      });
-    } else {
-      weeklyTemplates.forEach(t => {
-        PendingSyncManager.enqueue({
-          type: 'upsert_template',
-          key: t.id,
-          data: t
-        });
-      });
-    }
+  if (templateToSync) {
+    PendingSyncManager.enqueue({ type: 'upsert_template', key: templateToSync.id, data: templateToSync });
   }
 }
 
@@ -652,7 +777,7 @@ function extractRoutineFromWeek(sourceWeekKey) {
 function applyRoutineToWeek(targetWeekKey, routineBlocksData) {
   ensureWeekStructure(targetWeekKey);
 
-  // Initialize or clear target week structure
+  const previousWeek = weeksData[targetWeekKey];
   weeksData[targetWeekKey] = {};
   ensureWeekStructure(targetWeekKey);
 
@@ -673,6 +798,8 @@ function applyRoutineToWeek(targetWeekKey, routineBlocksData) {
         taskOrder: Array.isArray(blk.taskOrder) ? [...blk.taskOrder] : [],
         pomodoro: { sessions: 0, totalFocusMinutes: 0 }
       };
+      const previousRevision = previousWeek[day.id]?.[parsedIdx]?.updatedAt;
+      if (previousRevision) blockObj.updatedAt = previousRevision;
       weeksData[targetWeekKey][day.id][parsedIdx] = blockObj;
 
       blocksToSync.push({
@@ -686,25 +813,14 @@ function applyRoutineToWeek(targetWeekKey, routineBlocksData) {
 
   saveAppData();
 
-  if (typeof SupabaseSync !== 'undefined' && SupabaseSync.isConfigured && blocksToSync.length > 0) {
-    if (navigator.onLine) {
-      if (typeof SupabaseSync.batchUpsertBlocks === 'function') {
-        SupabaseSync.batchUpsertBlocks(blocksToSync);
-      } else {
-        blocksToSync.forEach(item => {
-          SupabaseSync.upsertBlock(item.weekKey, item.dayId, item.blockIndex, item.blockData);
-        });
-      }
-    } else if (typeof PendingSyncManager !== 'undefined') {
-      blocksToSync.forEach(item => {
-        PendingSyncManager.enqueue({
-          type: 'upsert_block',
-          key: `${item.weekKey}-${item.dayId}-${item.blockIndex}`,
-          data: { weekKey: item.weekKey, dayId: item.dayId, blockIndex: item.blockIndex, block: item.blockData }
-        });
-      });
-    }
-  }
+  queueRemovedBlocks(targetWeekKey, previousWeek, weeksData[targetWeekKey]);
+  PendingSyncManager.enqueueAll([
+    ...blocksToSync.map(({ weekKey, dayId, blockIndex, blockData }) => ({
+      type: 'upsert_block',
+      key: `${weekKey}-${dayId}-${blockIndex}`,
+      data: { weekKey, dayId, blockIndex, block: blockData }
+    }))
+  ]);
 }
 
 function ensureWeekStructure(weekKey) {
@@ -757,7 +873,7 @@ function updateCompletionCounters() {
   let weekCompleted = 0;
 
   // Count only awake blocks (work + winddown) for realistic goal setting
-  const metadataList = typeof SCHEDULE_METADATA !== 'undefined' ? SCHEDULE_METADATA : [];
+  const metadataList = getWeekSchedule(curWeekKey);
   const awakeBlocks = metadataList.filter(meta => meta.type === 'work' || meta.type === 'winddown');
   const awakeBlockIndices = new Set(awakeBlocks.map(meta => meta.blockIndex));
   const awakeCountPerDay = awakeBlockIndices.size;

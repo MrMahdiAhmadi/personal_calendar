@@ -26,13 +26,8 @@ const TimeInsights = {
       weekKeys.push(getWeekKey(weekOffset));
     }
 
-    const metadataList = typeof SCHEDULE_METADATA !== 'undefined' ? SCHEDULE_METADATA : [];
-    const awakeMeta = metadataList.filter(m => m.type === 'work' || m.type === 'winddown');
-    const awakeIndices = new Set(awakeMeta.map(m => m.blockIndex));
-    const metaMap = {};
-    metadataList.forEach(m => {
-      metaMap[m.blockIndex] = m;
-    });
+    const time = getCurrentTime();
+    const currentWeek = getWeekKey();
 
     let totalAwakeBlocks = 0;
     let completedAwakeBlocks = 0;
@@ -54,6 +49,7 @@ const TimeInsights = {
     });
 
     weekKeys.forEach(wk => {
+      const metadataList = getWeekSchedule(wk);
       const weekData = weeksData[wk] || {};
       DAYS_OF_WEEK.forEach(day => {
         const dayData = weekData[day.id] || {};
@@ -63,14 +59,16 @@ const TimeInsights = {
           const isWork = meta.type === 'work';
           const isWinddown = meta.type === 'winddown';
 
-          if (isWork || isWinddown) {
+          const planned = !!(blk?.title || blk?.notes || blk?.status === 'completed' ||
+            blk?.status === 'skipped' || blk?.status === 'in-progress' || Object.values(blk?.blockTasks || {}).some(task => task.assigned));
+          if (planned && (isWork || isWinddown) && isBlockTimePassed(wk, day.id, meta.blockIndex, time, currentWeek)) {
             totalAwakeBlocks++;
             if (isCompleted) {
               completedAwakeBlocks++;
             }
           }
 
-          if (isWork) {
+          if (isWork && planned) {
             scheduledWorkMinutes += meta.durationMins;
             if (isCompleted) {
               completedWorkMinutes += meta.durationMins;
@@ -97,7 +95,7 @@ const TimeInsights = {
             }
 
             // Tag tracking for awake blocks or work/winddown
-            if ((isWork || isWinddown) && (blk.title || blk.tagId)) {
+            if ((isWork || isWinddown) && planned) {
               const tid = blk.tagId || 'misc';
               if (!tagStats[tid]) {
                 const foundTag = getTagById(tid);

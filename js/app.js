@@ -58,6 +58,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // 3. Setup Supabase connection status listener
   SupabaseSync.onStatusChange((status) => {
     const badge = document.getElementById('supabaseStatusBadge');
+    updateSupabaseModalStatus();
     if (!badge) return;
 
     if (status === 'connected') {
@@ -70,7 +71,7 @@ window.addEventListener('DOMContentLoaded', () => {
       badge.title = 'Syncing...';
     } else {
       badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 cursor-pointer hover:opacity-80 transition';
-      badge.innerHTML = `<span class="status-indicator-dot bg-amber-500"></span><span>${I18N.t('cloud_local')}</span>`;
+      badge.innerHTML = `<span class="status-indicator-dot bg-amber-500"></span><span>${I18N.t(({ error: 'cloud_error', conflict: 'cloud_conflict', paused: 'cloud_restore_paused', 'device-access': 'cloud_device_access' })[status] || 'cloud_local')}</span>`;
       badge.title = 'Local Storage Mode';
     }
   });
@@ -84,10 +85,7 @@ window.addEventListener('DOMContentLoaded', () => {
   renderDayTabs();
   renderCurrentView();
 
-  // If Supabase is configured and browser is online, immediately fetch authoritative cloud state
-  if (SupabaseSync.isConfigured && navigator.onLine && typeof syncFromSupabase === 'function') {
-    syncFromSupabase();
-  }
+  triggerDatabaseSync(false);
 
   // 5. Live Clock & Timezone Badge
   updateLiveIranTicker();
@@ -246,6 +244,21 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const saveSupabaseBtn = document.getElementById('saveSupabaseBtn');
   if (saveSupabaseBtn) saveSupabaseBtn.addEventListener('click', saveSupabaseSettings);
+  document.getElementById('sbUseCloud')?.addEventListener('click', useCloudCalendar);
+  document.getElementById('quickTodayTaskBtn')?.addEventListener('click', () => {
+    const weekKey = getWeekKey();
+    const time = getCurrentTime();
+    const active = getActiveCalendarBlock(time, weekKey);
+    const target = active?.meta.type === 'work' ? active : null;
+    const schedule = getWeekSchedule(weekKey);
+    const upcoming = schedule.find(block => block.type === 'work' &&
+      blockScheduleStart(block, schedule) >= time.totalMinutesOfDay && blockScheduleStart(block, schedule) < 1440);
+    const meta = target?.meta || upcoming;
+    if (!meta) return showToast(I18N.t('today_no_work'));
+    openEditModal(target?.weekKey || weekKey, target?.dayId || time.todayDayId, meta.blockIndex);
+    setTimeout(() => document.getElementById('modalQuickNewTaskInput')?.focus(), 30);
+    showToast(I18N.t('today_task_focus'));
+  });
 
   const uploadToSupabaseBtn = document.getElementById('uploadToSupabaseBtn');
   if (uploadToSupabaseBtn) uploadToSupabaseBtn.addEventListener('click', uploadLocalDataToSupabase);

@@ -52,15 +52,7 @@ function renderCurrentView() {
   ensureWeekStructure(weekKey);
 
   const weekLabel = document.getElementById('currentWeekLabel');
-  if (weekLabel) {
-    if (weekOffset === 0) {
-      weekLabel.textContent = I18N.t('current_week');
-    } else if (weekOffset > 0) {
-      weekLabel.textContent = `${weekOffset} ${I18N.t('weeks_later')}`;
-    } else {
-      weekLabel.textContent = `${Math.abs(weekOffset)} ${I18N.t('weeks_ago')}`;
-    }
-  }
+  if (weekLabel) weekLabel.textContent = formatWeekDates(weekKey);
 
   if (currentViewMode === 'weekly') {
     renderWeeklyMatrixView(container, weekKey);
@@ -105,7 +97,7 @@ function renderWeeklyMatrixView(container, weekKey) {
 
   let bodyHtml = `<div class="divide-y divide-slate-200 dark:divide-slate-800 text-xs">`;
 
-  SCHEDULE_METADATA.forEach(meta => {
+  getWeekSchedule(weekKey).forEach(meta => {
     const isWork = meta.type === 'work';
     const isSleep = meta.type === 'sleep';
     const isWinddown = meta.type === 'winddown';
@@ -252,7 +244,7 @@ function renderDailyVerticalView(container, weekKey, dayId) {
 
   const dayObj = DAYS_OF_WEEK.find(d => d.id === dayId);
 
-  SCHEDULE_METADATA.forEach(meta => {
+  getWeekSchedule(weekKey).forEach(meta => {
     const isWork = meta.type === 'work';
     const isSleep = meta.type === 'sleep';
     const isWinddown = meta.type === 'winddown';
@@ -461,7 +453,7 @@ function renderDailyVerticalView(container, weekKey, dayId) {
 function renderDailyHorizontalView(container, weekKey, dayId) {
   container.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5';
 
-  SCHEDULE_METADATA.forEach(meta => {
+  getWeekSchedule(weekKey).forEach(meta => {
     const isWork = meta.type === 'work';
     const isSleep = meta.type === 'sleep';
     const isWinddown = meta.type === 'winddown';
@@ -690,9 +682,7 @@ function quickToggleBlockStatus(weekKey, dayId, blockIndex, event) {
   block.status = block.status === 'completed' ? 'pending' : 'completed';
   saveAppData();
 
-  if (SupabaseSync.isConfigured) {
-    SupabaseSync.upsertBlock(weekKey, dayId, blockIndex, block);
-  }
+  queueBlock(weekKey, dayId, blockIndex, block);
 
   renderCurrentView();
   showToast(block.status === 'completed' ? I18N.t('toast_block_completed') : I18N.t('toast_block_reset'));

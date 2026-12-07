@@ -73,54 +73,9 @@ alter table public.planner_blocks enable row level security;
 alter table public.planner_settings enable row level security;
 alter table public.planner_templates enable row level security;
 
--- Grant permissions to public (anon) and authenticated roles
-grant usage on schema public to anon, authenticated;
-grant all on table public.planner_tags to anon, authenticated;
-grant all on table public.planner_tasks to anon, authenticated;
-grant all on table public.planner_blocks to anon, authenticated;
-grant all on table public.planner_settings to anon, authenticated;
-grant all on table public.planner_templates to anon, authenticated;
-
--- Policies for public calendar access (idempotent: drop before create)
-drop policy if exists "Allow all access to planner_tags" on public.planner_tags;
-create policy "Allow all access to planner_tags"
-  on public.planner_tags
-  for all
-  to anon, authenticated
-  using (true)
-  with check (true);
-
-drop policy if exists "Allow all access to planner_tasks" on public.planner_tasks;
-create policy "Allow all access to planner_tasks"
-  on public.planner_tasks
-  for all
-  to anon, authenticated
-  using (true)
-  with check (true);
-
-drop policy if exists "Allow all access to planner_blocks" on public.planner_blocks;
-create policy "Allow all access to planner_blocks"
-  on public.planner_blocks
-  for all
-  to anon, authenticated
-  using (true)
-  with check (true);
-
-drop policy if exists "Allow all access to planner_settings" on public.planner_settings;
-create policy "Allow all access to planner_settings"
-  on public.planner_settings
-  for all
-  to anon, authenticated
-  using (true)
-  with check (true);
-
-drop policy if exists "Allow all access to planner_templates" on public.planner_templates;
-create policy "Allow all access to planner_templates"
-  on public.planner_templates
-  for all
-  to anon, authenticated
-  using (true)
-  with check (true);
+-- Lock down table access until the single-owner policy is installed.
+revoke all on table public.planner_tags, public.planner_tasks, public.planner_blocks,
+  public.planner_settings, public.planner_templates from public, anon;
 
 -- Enable Supabase Realtime publication for immediate live updates across clients
 -- Safely add tables to publication if not already member

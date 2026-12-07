@@ -13,6 +13,25 @@ const I18N = {
       tz_badge: "Timezone: {tz}",
       live_time_fetching: "Fetching current time...",
       cloud_local: "Local Storage",
+      storage_ephemeral: "Browser storage is unavailable. Export a backup before closing this tab.",
+      cloud_error: "Cloud sync failed. Unsent edits are kept on this device.",
+      cloud_conflict: "Another device changed this block. Both copies are preserved.",
+      cloud_restore_paused: "Cloud sync is paused. Choose what to do with this local copy in Cloud Sync.",
+      settings_schedule_future: "Settings saved. Previously planned weeks keep their original times.",
+      cloud_bad_config: "Enter an HTTPS project URL, a public key and a 64-character calendar device key.",
+      cloud_setup_guide: "Set up your own Supabase project",
+      cloud_device_key: "Calendar device key",
+      cloud_device_hint: "Use the private key you generated for your own calendar database.",
+      cloud_device_access: "This device key did not unlock the calendar. Check the key and the database setup.",
+      cloud_use_server: "Keep cloud data and archive this copy",
+      cloud_confirm_server: "Use the cloud copy? Your local copy and queued edits will be included under recovery in your next backup.",
+      cloud_pending: "{count} pending edits",
+      cloud_last_sync: "Last sync: {time}",
+      backup_invalid: "The backup format is invalid. Your calendar was left intact.",
+      backup_busy: "Wait for synchronization to finish before restoring.",
+      today_add_task: "Add task today",
+      today_no_work: "No work block remains today.",
+      today_task_focus: "Enter your task in the checklist for this block.",
       cloud_connected: "Cloud (Connected)",
       cloud_syncing: "Syncing...",
       cloud_settings_title: "Supabase Cloud Database Settings",
@@ -92,7 +111,7 @@ const I18N = {
       insights_modal_title: "Time Insights & Analytics",
       insights_modal_sub: "Review deep work hours, category distribution, and schedule adherence",
       insights_period_week: "This Week",
-      insights_period_month: "Last 30 Days",
+      insights_period_month: "Last 4 Weeks",
       insights_deep_work: "Deep Work Completed",
       insights_hours_short: "hrs",
       insights_scheduled_total: "out of {hours} hrs planned work",
@@ -334,6 +353,25 @@ const I18N = {
       tz_badge: "منطقه زمانی: {tz}",
       live_time_fetching: "در حال دریافت زمان...",
       cloud_local: "محلی (لوکال)",
+      storage_ephemeral: "ذخیرهٔ مرورگر در دسترس نیست. پیش از بستن این تب بکاپ بگیرید.",
+      cloud_error: "همگام‌سازی ناموفق بود. تغییرات ارسال‌نشده روی این دستگاه باقی ماندند.",
+      cloud_conflict: "این بلوک روی دستگاه دیگری تغییر کرده است. هر دو نسخه حفظ شده‌اند.",
+      cloud_restore_paused: "همگام‌سازی متوقف شده است. در تنظیمات ابری مشخص کنید کدام نسخه را می‌خواهید.",
+      settings_schedule_future: "تنظیمات ذخیره شد. ساعت هفته‌های برنامه‌ریزی‌شده حفظ می‌شود.",
+      cloud_bad_config: "آدرس HTTPS پروژه، کلید عمومی و کلید ۶۴ کاراکتری تقویم را وارد کنید.",
+      cloud_setup_guide: "راهنمای راه‌اندازی Supabase شخصی",
+      cloud_device_key: "کلید اتصال تقویم",
+      cloud_device_hint: "کلید خصوصی‌ای را وارد کنید که برای دیتابیس تقویم خودتان ساخته‌اید.",
+      cloud_device_access: "دسترسی با این کلید برقرار نشد. کلید و راه‌اندازی دیتابیس را بررسی کنید.",
+      cloud_use_server: "استفاده از نسخهٔ ابری و بایگانی این نسخه",
+      cloud_confirm_server: "نسخهٔ ابری بارگیری شود؟ نسخهٔ محلی و تغییرات ارسال‌نشده در بخش بازیابی بکاپ بعدی می‌مانند.",
+      cloud_pending: "{count} تغییر در انتظار ارسال",
+      cloud_last_sync: "آخرین همگام‌سازی: {time}",
+      backup_invalid: "ساختار فایل پشتیبان معتبر نیست. تقویم فعلی حفظ شد.",
+      backup_busy: "پیش از بازیابی، صبر کنید همگام‌سازی تمام شود.",
+      today_add_task: "افزودن کار برای امروز",
+      today_no_work: "بلوک کاری دیگری برای امروز باقی نمانده است.",
+      today_task_focus: "کار را در چک‌لیست همین بلوک وارد کنید.",
       cloud_connected: "ابری (متصل)",
       cloud_syncing: "همگام‌سازی...",
       cloud_settings_title: "تنظیمات پایگاه داده ابری سوپابیس",
@@ -413,7 +451,7 @@ const I18N = {
       insights_modal_title: "گزارش و تحلیل زمان (Time Insights)",
       insights_modal_sub: "تحلیل ساعت‌های کار عمیق، سهم حوزه‌ها و نرخ تعهد به برنامه",
       insights_period_week: "این هفته",
-      insights_period_month: "۳۰ روز اخیر",
+      insights_period_month: "۴ هفتهٔ اخیر",
       insights_deep_work: "ساعت کار عمیق انجام‌شده",
       insights_hours_short: "ساعت",
       insights_scheduled_total: "از مجموع {hours} ساعت کار برنامه‌ریزی‌شده",
@@ -733,24 +771,6 @@ const I18N = {
     // Update header timezone badge
     if (typeof updateTimezoneBadge === 'function') {
       updateTimezoneBadge();
-    }
-
-    // Update Auto-Sync interval options dynamically
-    const autoSyncSelect = document.getElementById('settingsAutoSyncInterval');
-    if (autoSyncSelect) {
-      const currentVal = autoSyncSelect.value;
-      const opts = [
-        { val: "15", label: lang === 'fa' ? "۱۵ دقیقه" : "15 minutes" },
-        { val: "30", label: lang === 'fa' ? "۳۰ دقیقه" : "30 minutes" },
-        { val: "60", label: lang === 'fa' ? "۱ ساعت (پیش‌فرض)" : "1 hour (Default)" },
-        { val: "120", label: lang === 'fa' ? "۲ ساعت" : "2 hours" },
-        { val: "360", label: lang === 'fa' ? "۶ ساعت" : "6 hours" },
-        { val: "720", label: lang === 'fa' ? "۱۲ ساعت" : "12 hours" },
-        { val: "1440", label: lang === 'fa' ? "۲۴ ساعت" : "24 hours" },
-        { val: "0", label: lang === 'fa' ? "غیرفعال (خاموش)" : "Disabled (Off)" }
-      ];
-      autoSyncSelect.innerHTML = opts.map(o => `<option value="${o.val}">${o.label}</option>`).join('');
-      autoSyncSelect.value = currentVal;
     }
   }
 };

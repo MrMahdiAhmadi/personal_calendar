@@ -3,10 +3,6 @@
    ===================================================================== */
 
 const CONFIG = {
-  // Supabase Project Settings (Configure via UI Cloud Settings modal)
-  DEFAULT_SUPABASE_URL: '',
-  DEFAULT_SUPABASE_ANON_KEY: '',
-
   // Local Storage Keys
   STORAGE_KEY: 'tb_weekly_planner_iran_v3',
   TAGS_KEY: 'tb_custom_tags_v4',
@@ -18,7 +14,10 @@ const CONFIG = {
   SETTINGS_KEY: 'tb_app_settings_v1',
   TEMPLATES_KEY: 'tb_weekly_templates_v1',
   DELETED_TASKS_KEY: 'tb_deleted_tasks_bank_v1',
-  PENDING_SYNC_QUEUE_KEY: 'tb_pending_sync_queue_v1'
+  PENDING_SYNC_QUEUE_KEY: 'tb_pending_sync_queue_v1',
+  WEEK_SCHEDULES_KEY: 'tb_week_schedules_v1',
+  RECOVERY_KEY: 'tb_calendar_recovery_v1',
+  RESTORE_PAUSED_KEY: 'tb_cloud_restore_paused_v1'
 };
 
 const DEFAULT_SETTINGS = {
@@ -28,9 +27,7 @@ const DEFAULT_SETTINGS = {
   workBlockMins: 90,        // valid range 10-180, step 5
   breakBlockMins: 30,       // valid range 5-60, step 5
   bedtime: '23:30',         // 'HH:mm' format
-  wakeTime: '07:30',        // 'HH:mm' format
-  autoSyncInterval: 60,     // minutes, default 60 (1 hour). 0 means disabled
-  autoSyncEnabled: true     // boolean
+  wakeTime: '07:30'          // 'HH:mm' format
 };
 
 const DAYS_OF_WEEK = [
