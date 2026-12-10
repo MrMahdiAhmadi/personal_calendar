@@ -49,7 +49,19 @@ Open [localhost:8000](http://localhost:8000).
 
 برنامه از رابط فارسی راست‌چین و انگلیسی، تقویم شمسی و میلادی و حالت روشن و تاریک پشتیبانی می‌کند. می‌توانید آن را به‌صورت وب‌اپ نصب کنید و پس از اولین بارگذاری آنلاین، آفلاین از آن استفاده کنید.
 
-[برنامه را باز کنید](https://mrmahdiahmadi.github.io/personal_calendar/) یا طبق [راهنمای اجرای محلی](#quick-start) آن را روی رایانهٔ خود اجرا کنید. ثبت‌نام لازم نیست و داده‌ها به‌صورت پیش‌فرض در همان مرورگر ذخیره می‌شوند. پیش از پاک‌کردن داده‌های مرورگر یا تعویض دستگاه، از بخش **تنظیمات ← پشتیبان و پاکسازی** نسخهٔ JSON بگیرید. برای اتصال چند دستگاه، [راهنمای همگام‌سازی با Supabase](#storage-and-optional-sync) را ببینید.
+[برنامه را باز کنید](https://mrmahdiahmadi.github.io/personal_calendar/) یا طبق [راهنمای اجرای محلی](#quick-start) آن را روی رایانهٔ خود اجرا کنید. ثبت‌نام لازم نیست و داده‌ها به‌صورت پیش‌فرض در همان مرورگر ذخیره می‌شوند. پیش از پاک‌کردن داده‌های مرورگر یا تعویض دستگاه، از بخش **تنظیمات ← پشتیبان و پاکسازی** نسخهٔ JSON بگیرید.
+
+### اتصال به Supabase
+
+اگر می‌خواهید تقویم روی چند دستگاه همگام شود، این سه مرحله را انجام دهید.
+
+اگر از قبل در مرورگر برنامه‌ای ثبت کرده‌اید و می‌خواهید آن را به یک پروژهٔ تازه منتقل کنید، پیش از اتصال از **تنظیمات ← پشتیبان و پاکسازی** خروجی JSON بگیرید. پس از اتصال، همان فایل را بازیابی کنید و در **همگام‌سازی ابری** روی **انتقال به ابر** بزنید.
+
+1. در [داشبورد Supabase](https://supabase.com/dashboard) یک **New project** بسازید و صبر کنید تا آماده شود.
+2. [فایل SQL راه‌اندازی](supabase/schema.sql) را باز کنید و از دکمهٔ **Raw** یا **Copy raw file** متن کامل را بردارید. در داشبورد پروژه، وارد **SQL Editor → New query** شوید، متن را بچسبانید و **Run** را بزنید. مقدار ستون `calendar_device_key` را از **Results** کپی و در جای امن ذخیره کنید. همین کلید را روی دستگاه‌های دیگر هم وارد می‌کنید.
+3. در داشبورد پروژه روی **Connect** بزنید و **Project URL** و **Publishable key** (با پیشوند `sb_publishable_`) را بردارید. در [تقویم](https://mrmahdiahmadi.github.io/personal_calendar/) به **تنظیمات ← همگام‌سازی ابری** بروید، این دو مقدار و کلید مرحلهٔ ۲ را وارد کنید و **ذخیره و اتصال** را بزنید.
+
+اگر قبلاً تقویم را به یک پروژهٔ Supabase متصل کرده‌اید، برای به‌روزرسانی ابتدا از داده‌ها نسخهٔ پشتیبان بگیرید و همان فایل SQL را در پروژهٔ فعلی اجرا کنید. کلید قبلی معتبر می‌ماند. کلیدهای مدیریتی Supabase را فقط در داشبورد نگه دارید.
 
 </div>
 
@@ -59,20 +71,15 @@ Use **Settings → Backup & Data** to export or restore a JSON backup. Export a 
 
 ### Set up Supabase
 
-Each browser connects directly to your own Supabase project. Run the SQL scripts in your project's SQL Editor. Before upgrading an existing database, export and verify a backup. If migrations 001 and 002 are already in place, go straight to step 4.
+Each browser connects to your own Supabase project. [راهنمای فارسی](#اتصال-به-supabase)
 
-1. For a new database, run [the base schema](supabase/schema.sql). Then apply [migration 001](supabase/migrations/001_calendar_data.sql) if it hasn't already been run.
-2. Generate a private calendar device key and its SHA-256 hash. Save the device key in your password manager.
+To move an existing browser calendar to a new Supabase project, export a JSON backup from **Settings → Backup & Data** before connecting. After connecting, restore the backup and choose **Upload to Cloud** in **Cloud Sync**.
 
-   ```sh
-   device_key=$(openssl rand -hex 32)
-   printf '%s\n' "$device_key"
-   printf '%s' "$device_key" | shasum -a 256
-   ```
+1. In the [Supabase Dashboard](https://supabase.com/dashboard), choose **New project** and wait for it to be ready.
+2. Open the [setup SQL file](supabase/schema.sql) and use **Raw** or **Copy raw file** to copy the entire file. In your project dashboard, open **SQL Editor → New query**, paste it, and click **Run**. In **Results**, copy the value in the `calendar_device_key` column and save it in your password manager. Use the same key on each device.
+3. In your project dashboard, open **Connect** and copy the **Project URL** and **Publishable key** (starting with `sb_publishable_`). In the [planner](https://mrmahdiahmadi.github.io/personal_calendar/), open **Settings → Cloud Sync**, enter those two values and the calendar device key from step 2, then click **Save & Connect**.
 
-3. Copy the hash from the first field of the last command's output. Fill it into the commented `set_config` statement at the top of [migration 002](supabase/migrations/002_calendar_device_access.sql), uncomment the statement, and run it together with the migration. The database stores the hash and requires the matching device key for calendar access. To rotate access, rerun migration 002 with the new hash and update each browser.
-4. If the database was created with an older schema, apply [migration 003](supabase/migrations/003_block_activities.sql) to sync multiple activities per block. The current base schema already includes this field.
-5. In each browser, enter your project URL, its **publishable** key, and your private calendar device key under **Settings → Cloud Sync**. Keep administrative keys in the Supabase dashboard. Connection settings are excluded from JSON backups.
+To upgrade an existing calendar database, export and verify a backup, then run the same setup SQL in your current project. If you already have a calendar device key, keep using it. Keep administrative keys in the Supabase dashboard. JSON backups exclude connection settings.
 
 ### How sync handles edits and restores
 
